@@ -75,7 +75,7 @@ app = FastAPI(
         {"name": "Getting started", "description": "Health, params, chain catalog"},
         {
             "name": "Agent PKI",
-            "description": "Issue & verify agent identity certificates",
+            "description": "Issue & verify agent identity and cross-chain endorsements",
         },
         {
             "name": "Chains",

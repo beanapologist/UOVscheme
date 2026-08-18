@@ -56,6 +56,40 @@ def sample_state_cert_wire() -> Dict[str, Any]:
 
 
 @lru_cache(maxsize=1)
+def sample_endorsement_cert_wire() -> Dict[str, Any]:
+    """Valid cross-chain endorsement cert for Swagger verify examples."""
+    os.environ.setdefault("SILENTVERIFY_UOV_PROFILE", "TOY")
+    from statecert import endorsement_from_request
+    from statecert.issuer import load_root_key, load_verifier
+
+    load_root_key.cache_clear()
+    load_verifier.cache_clear()
+    from uov import RandomAdapter
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        v = load_verifier()
+        claims = endorsement_from_request(
+            subject_did="did:erc8004:0x0000000000000000000000000000000000000001",
+            bound_keys=[
+                {
+                    "chain": "solana",
+                    "chain_id": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+                    "address": "11111111111111111111111111111111",
+                },
+                {
+                    "chain": "near",
+                    "chain_id": "near:mainnet",
+                    "address": "alice.near",
+                },
+            ],
+            expires_in_days=30,
+        )
+        cert = v.issue_for_endorsement(claims, RandomAdapter(random.Random(2)))
+    return cert.to_wire_dict()
+
+
+@lru_cache(maxsize=1)
 def sample_issue_response() -> Dict[str, Any]:
     wire = sample_agent_cert_wire()
     return {

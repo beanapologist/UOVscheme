@@ -97,6 +97,8 @@ def api_description() -> str:
 | Goal | Endpoint |
 |------|----------|
 | Agent identity cert | `POST /api/v1/certs/agent/issue` |
+| Cross-chain endorsement | `POST /api/v1/certs/endorsement/issue` |
+| ERC-8004 passport | `POST /api/v1/certs/compose/passport` |
 | EVM anchor cert (auto-fetch) | `POST /api/v1/chains/evm/issue` |
 | Verify cert on live EVM | `POST /api/v1/chains/evm/verify` |
 | Solana / Cosmos / XRPL | `/api/v1/chains/{{solana,cosmos,xrp}}/…` |

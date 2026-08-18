@@ -12,6 +12,7 @@ from .openapi_examples import (
     SAMPLE_VERIFY_OK,
     sample_agent_cert_wire,
     sample_chain_issue_response,
+    sample_endorsement_cert_wire,
     sample_issue_response,
     sample_state_cert_wire,
 )
@@ -71,6 +72,24 @@ STATE_ISSUE_EXAMPLE = {
 }
 AGENT_VERIFY_EXAMPLE = {"cert": sample_agent_cert_wire()}
 STATE_VERIFY_EXAMPLE = {"cert": sample_state_cert_wire()}
+ENDORSEMENT_ISSUE_EXAMPLE = {
+    "subject": {"did": "did:erc8004:0x0000000000000000000000000000000000000001"},
+    "bound_keys": [
+        {
+            "chain": "solana",
+            "chain_id": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+            "address": "11111111111111111111111111111111",
+        },
+        {
+            "chain": "near",
+            "chain_id": "near:mainnet",
+            "address": "alice.near",
+        },
+    ],
+    "previousCertDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "expires_in_days": 30,
+}
+ENDORSEMENT_VERIFY_EXAMPLE = {"cert": sample_endorsement_cert_wire()}
 
 
 class AgentCertIssueRequest(BaseModel):
@@ -145,6 +164,78 @@ class AgentCertVerifyRequest(CertVerifyRequest):
 
     cert: Dict[str, Any] = Field(
         default_factory=sample_agent_cert_wire,
+        validation_alias=AliasChoices("cert", "certificate"),
+    )
+
+
+class BoundKeyEntry(BaseModel):
+    """One chain account bound to the ERC-8004 subject DID."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    chain: str = Field(min_length=1, max_length=32, examples=["solana"])
+    chain_id: str = Field(
+        min_length=3,
+        max_length=256,
+        examples=["solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"],
+        description="CAIP-2 chain id",
+    )
+    address: str = Field(
+        min_length=1,
+        max_length=256,
+        description="Chain address (Solana pubkey / NEAR account id / EVM address)",
+    )
+    key_fp: Optional[str] = Field(
+        default=None,
+        max_length=80,
+        validation_alias=AliasChoices("key_fp", "keyFp"),
+        description="Optional SHA-256 hex of the chain-native verifying key",
+    )
+
+
+class EndorsementSubject(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    did: str = Field(
+        min_length=3,
+        max_length=512,
+        examples=["did:erc8004:0x0000000000000000000000000000000000000001"],
+    )
+
+
+class EndorsementIssueRequest(BaseModel):
+    """Issue a DID ↔ multi-chain address binding certificate."""
+
+    model_config = ConfigDict(
+        json_schema_extra=_schema_example(ENDORSEMENT_ISSUE_EXAMPLE),
+        populate_by_name=True,
+    )
+
+    subject: EndorsementSubject
+    bound_keys: List[BoundKeyEntry] = Field(
+        min_length=1,
+        validation_alias=AliasChoices("bound_keys", "boundKeys"),
+    )
+    previous_cert_digest: Optional[str] = Field(
+        default=None,
+        max_length=128,
+        validation_alias=AliasChoices("previous_cert_digest", "previousCertDigest"),
+        description="Digest of prior agent or endorsement cert (reputation chain link)",
+    )
+    expires_in_days: int = Field(default=30, ge=1, le=3650)
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class EndorsementVerifyRequest(CertVerifyRequest):
+    """Verify endorsement cert — default body is a valid demo endorsement."""
+
+    model_config = ConfigDict(
+        json_schema_extra=_schema_example(ENDORSEMENT_VERIFY_EXAMPLE),
+        populate_by_name=True,
+    )
+
+    cert: Dict[str, Any] = Field(
+        default_factory=sample_endorsement_cert_wire,
         validation_alias=AliasChoices("cert", "certificate"),
     )
 
@@ -239,7 +330,9 @@ class CertVerifyResponse(BaseModel):
 
     valid: bool
     pubkey_fp: Optional[str] = None
-    cert_type: Optional[str] = Field(default=None, examples=["agent", "state"])
+    cert_type: Optional[str] = Field(
+        default=None, examples=["agent", "state", "endorsement"]
+    )
     detail: Optional[str] = Field(
         default=None,
         description="Error hint when valid=false",
@@ -481,6 +574,11 @@ class PassportComposeRequest(BaseModel):
         default=None,
         validation_alias=AliasChoices("verify_base_url", "verifyBaseUrl"),
         description="Public API base URL for SilentVerify verify service (defaults to request host)",
+    )
+    endorsement_cert: Optional[Dict[str, Any]] = Field(
+        default=None,
+        validation_alias=AliasChoices("endorsement_cert", "endorsementCert"),
+        description="Optional endorsement cert from POST …/certs/endorsement/issue",
     )
 
 

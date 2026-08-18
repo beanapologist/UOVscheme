@@ -7,7 +7,12 @@ import random
 import pytest
 
 from uov import RandomAdapter, keygen
-from statecert import ChainState, StateVerifier, agent_identity_from_request
+from statecert import (
+    ChainState,
+    StateVerifier,
+    agent_identity_from_request,
+    endorsement_from_request,
+)
 from statecert.certificate import certificate_wire_digest
 from api.passport import ERC8004_REGISTRATION_TYPE, compose_erc8004_passport
 
@@ -72,6 +77,44 @@ class TestPassportCompose:
         assert passport["silentverify"]["state"]["chain_id"] == "eip155:1"
         mcp = [s for s in passport["services"] if s.get("name") == "MCP"]
         assert mcp and mcp[0]["endpoint"] == "https://mcp.test/"
+
+    def test_compose_passport_with_endorsement(self):
+        k = _toy_key()
+        v = StateVerifier(k)
+        ident = agent_identity_from_request(
+            agent_did="did:erc8004:0xabc", capabilities={}, expires_in_days=7
+        )
+        agent_wire = v.issue_for_agent(
+            ident, RandomAdapter(random.Random(6))
+        ).to_wire_dict()
+        state = ChainState("eip155:1", 1, "0x" + "11" * 32)
+        state_wire = v.issue_for_chain_state(
+            state,
+            RandomAdapter(random.Random(7)),
+            metadata={"cert_type": "state", "chain_id": "eip155:1"},
+        ).to_wire_dict()
+        claims = endorsement_from_request(
+            subject_did="did:erc8004:0xabc",
+            bound_keys=[
+                {
+                    "chain": "solana",
+                    "chain_id": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+                    "address": "11111111111111111111111111111111",
+                }
+            ],
+        )
+        endo_wire = v.issue_for_endorsement(
+            claims, RandomAdapter(random.Random(8))
+        ).to_wire_dict()
+        passport = compose_erc8004_passport(
+            agent_wire=agent_wire,
+            state_wire=state_wire,
+            endorsement_wire=endo_wire,
+        )
+        bindings = passport["silentverify"]["cross_chain_bindings"]
+        assert bindings["subject"]["did"] == "did:erc8004:0xabc"
+        assert bindings["bound_keys"][0]["chain"] == "solana"
+        assert bindings["digest"].startswith("sha256:")
 
     def test_compose_rejects_wrong_cert_type(self):
         k = _toy_key()

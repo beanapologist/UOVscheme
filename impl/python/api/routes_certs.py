@@ -11,6 +11,7 @@ from statecert import (
     StateCertificate,
     StateVerifier,
     agent_identity_from_request,
+    endorsement_from_request,
 )
 
 from .app_common import issue_response, load_verifier_instance, new_rng
@@ -18,6 +19,8 @@ from .deps import enforce_issue_quota, require_api_key
 from .models import (
     AGENT_ISSUE_EXAMPLE,
     AGENT_VERIFY_EXAMPLE,
+    ENDORSEMENT_ISSUE_EXAMPLE,
+    ENDORSEMENT_VERIFY_EXAMPLE,
     STATE_ISSUE_EXAMPLE,
     STATE_VERIFY_EXAMPLE,
     AgentCertIssueRequest,
@@ -25,6 +28,8 @@ from .models import (
     CertIssueResponse,
     CertVerifyRequest,
     CertVerifyResponse,
+    EndorsementIssueRequest,
+    EndorsementVerifyRequest,
     PassportComposeRequest,
     PassportComposeResponse,
     StateCertIssueRequest,
@@ -112,6 +117,64 @@ async def verify_agent(
 
 
 @router.post(
+    "/api/v1/certs/endorsement/issue",
+    response_model=CertIssueResponse,
+    summary="Issue cross-chain endorsement",
+    description=(
+        "Bind an ERC-8004 subject DID to addresses on other chains. "
+        "Signs canonical `silentverify.cross_chain_endorsement/v1` claims "
+        "(address + CAIP-2 + optional key fingerprint — not full pubkeys). "
+        "Returns a standard StateCertificate wire (`sigma`, `digest_y`, `pubkey_fp`)."
+    ),
+)
+async def issue_endorsement(
+    body: EndorsementIssueRequest = Body(
+        ...,
+        examples={
+            "demo": {
+                "summary": "Solana + NEAR bindings",
+                "value": ENDORSEMENT_ISSUE_EXAMPLE,
+            },
+        },
+    ),
+    ctx: dict = Depends(require_api_key),
+) -> CertIssueResponse:
+    enforce_issue_quota(ctx)
+    try:
+        claims = endorsement_from_request(
+            subject_did=body.subject.did,
+            bound_keys=[k.model_dump(exclude_none=True) for k in body.bound_keys],
+            previous_cert_digest=body.previous_cert_digest,
+            expires_in_days=body.expires_in_days,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    cert = load_verifier_instance().issue_for_endorsement(
+        claims, new_rng(), metadata=body.metadata
+    )
+    return issue_response(cert)
+
+
+@router.post(
+    "/api/v1/certs/endorsement/verify",
+    response_model=CertVerifyResponse,
+    summary="Verify cross-chain endorsement (crypto only)",
+)
+async def verify_endorsement(
+    body: EndorsementVerifyRequest = Body(
+        examples={
+            "demo": {
+                "summary": "Ready to run — demo endorsement cert",
+                "value": ENDORSEMENT_VERIFY_EXAMPLE,
+            },
+        },
+    ),
+    _ctx: dict = Depends(require_api_key),
+) -> CertVerifyResponse:
+    return _verify_cert(body.wire(), expected_type="endorsement")
+
+
+@router.post(
     "/api/v1/certs/state/issue",
     response_model=CertIssueResponse,
     summary="Issue state cert from known anchor (no RPC)",
@@ -187,7 +250,8 @@ async def verify_state_offline(
     description=(
         "Accept an **agent** cert and a **state** cert (both cryptographically verified), "
         "return clean [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) registration JSON "
-        "suitable for `agentURI` / off-chain agent metadata."
+        "suitable for `agentURI` / off-chain agent metadata. "
+        "Optionally include an **endorsement** cert as `silentverify.cross_chain_bindings`."
     ),
 )
 async def compose_passport(
@@ -207,6 +271,7 @@ async def compose_passport(
             image=body.image,
             registrations=body.registrations,
             verify_base_url=base,
+            endorsement_wire=body.endorsement_cert,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

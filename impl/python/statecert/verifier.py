@@ -9,6 +9,7 @@ from uov.scheme import UOVKey
 
 from .agent import AgentIdentity, agent_identity_to_digest
 from .certificate import StateCertificate, fingerprint_public_key
+from .endorsement import CrossChainEndorsement, endorsement_to_digest
 from .state_hash import (
     ChainAnchor,
     ChainState,
@@ -80,6 +81,32 @@ class StateVerifier:
 
     def digest_for_agent(self, identity: AgentIdentity) -> List[int]:
         return agent_identity_to_digest(self._key.q, self._key.o, identity)
+
+    def digest_for_endorsement(self, claims: CrossChainEndorsement) -> List[int]:
+        return endorsement_to_digest(self._key.q, self._key.o, claims)
+
+    def issue_for_endorsement(
+        self,
+        claims: CrossChainEndorsement,
+        rng,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> StateCertificate:
+        canonical = claims.to_canonical_dict()
+        md = {
+            "flow": "cross_chain_endorsement",
+            "cert_type": "endorsement",
+            "schema": canonical["schema"],
+            "subject": canonical["subject"],
+            "bound_keys": canonical["bound_keys"],
+            **(metadata or {}),
+        }
+        if claims.previous_cert_digest is not None:
+            md["previous_cert_digest"] = claims.previous_cert_digest
+        if claims.issued_at_unix is not None:
+            md["issued_at_unix"] = claims.issued_at_unix
+        if claims.expires_at_unix is not None:
+            md["expires_at_unix"] = claims.expires_at_unix
+        return self.issue_on_digest(self.digest_for_endorsement(claims), rng, md)
 
     def issue_for_agent(
         self,

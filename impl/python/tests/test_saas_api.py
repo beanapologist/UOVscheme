@@ -249,6 +249,104 @@ class TestSaasApi:
         assert passport["silentverify"]["agent"]["agent_did"] == "did:example:passport"
         assert passport["silentverify"]["state"]["block_height"] == 100
 
+    def test_issue_verify_endorsement(self, client):
+        r = client.post(
+            "/api/v1/certs/endorsement/issue",
+            headers={"X-API-Key": "saas-test-key"},
+            json={
+                "subject": {
+                    "did": "did:erc8004:0x0000000000000000000000000000000000000001"
+                },
+                "boundKeys": [
+                    {
+                        "chain": "near",
+                        "chain_id": "near:mainnet",
+                        "address": "alice.near",
+                    },
+                    {
+                        "chain": "solana",
+                        "chain_id": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+                        "address": "11111111111111111111111111111111",
+                    },
+                ],
+                "previousCertDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            },
+        )
+        assert r.status_code == 200, r.text
+        cert = r.json()["cert"]
+        meta = cert.get("metadata") or {}
+        assert meta.get("cert_type") == "endorsement"
+        assert [k["chain"] for k in meta["bound_keys"]] == ["near", "solana"]
+        v = client.post(
+            "/api/v1/certs/endorsement/verify",
+            headers={"X-API-Key": "saas-test-key"},
+            json={"cert": cert},
+        )
+        assert v.json()["valid"] is True
+        assert v.json()["cert_type"] == "endorsement"
+
+    def test_endorsement_rejects_pubkey_field(self, client):
+        r = client.post(
+            "/api/v1/certs/endorsement/issue",
+            headers={"X-API-Key": "saas-test-key"},
+            json={
+                "subject": {"did": "did:erc8004:0x1"},
+                "bound_keys": [
+                    {
+                        "chain": "solana",
+                        "chain_id": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+                        "address": "11111111111111111111111111111111",
+                        "public_key": "0xdead",
+                    }
+                ],
+            },
+        )
+        assert r.status_code == 422
+
+    def test_compose_passport_with_endorsement(self, client):
+        hdr = {"X-API-Key": "saas-test-key"}
+        agent = client.post(
+            "/api/v1/certs/agent/issue",
+            headers=hdr,
+            json={"agent_did": "did:erc8004:0xabc", "capabilities": {}},
+        )
+        state = client.post(
+            "/api/v1/certs/state/issue",
+            headers=hdr,
+            json={
+                "chain_id": "eip155:1",
+                "block_height": 1,
+                "state_root_hex": "0x" + "11" * 32,
+            },
+        )
+        endo = client.post(
+            "/api/v1/certs/endorsement/issue",
+            headers=hdr,
+            json={
+                "subject": {"did": "did:erc8004:0xabc"},
+                "bound_keys": [
+                    {
+                        "chain": "near",
+                        "chain_id": "near:mainnet",
+                        "address": "alice.near",
+                    }
+                ],
+            },
+        )
+        assert endo.status_code == 200, endo.text
+        r = client.post(
+            "/api/v1/certs/compose/passport",
+            headers=hdr,
+            json={
+                "agentCert": agent.json()["cert"],
+                "stateCert": state.json()["cert"],
+                "endorsementCert": endo.json()["cert"],
+            },
+        )
+        assert r.status_code == 200, r.text
+        bindings = r.json()["passport"]["silentverify"]["cross_chain_bindings"]
+        assert bindings["bound_keys"][0]["address"] == "alice.near"
+
 
 class TestAgentModule:
     def test_agent_digest_deterministic(self):

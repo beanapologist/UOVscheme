@@ -1,6 +1,12 @@
 """State certificate pipeline: chain state → field digest → UOV certificate → verify."""
 
 from .agent import AgentIdentity, agent_identity_from_request, agent_identity_to_digest
+from .endorsement import (
+    ENDORSEMENT_SCHEMA,
+    CrossChainEndorsement,
+    endorsement_from_request,
+    endorsement_to_digest,
+)
 from .certificate import (
     StateCertificate,
     certificate_wire_digest,
@@ -36,6 +42,10 @@ __all__ = [
     "AgentIdentity",
     "agent_identity_from_request",
     "agent_identity_to_digest",
+    "ENDORSEMENT_SCHEMA",
+    "CrossChainEndorsement",
+    "endorsement_from_request",
+    "endorsement_to_digest",
     "ChainAnchor",
     "ChainState",
     "CosmosCommitment",

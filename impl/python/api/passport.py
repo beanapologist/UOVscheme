@@ -74,6 +74,7 @@ def compose_erc8004_passport(
     image: Optional[str] = None,
     registrations: Optional[List[Dict[str, Any]]] = None,
     verify_base_url: str = "",
+    endorsement_wire: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Build clean ERC-8004 registration JSON from agent + state certificates."""
     agent = StateCertificate.from_wire_dict(agent_wire)
@@ -90,6 +91,26 @@ def compose_erc8004_passport(
         raise ValueError("agent_cert failed cryptographic verification")
     if not StateVerifier.verify_certificate(state):
         raise ValueError("state_cert failed cryptographic verification")
+
+    endorsement_block: Optional[Dict[str, Any]] = None
+    if endorsement_wire is not None:
+        endorsement = StateCertificate.from_wire_dict(endorsement_wire)
+        endo_meta = endorsement.metadata or {}
+        if endo_meta.get("cert_type") != "endorsement":
+            raise ValueError(
+                "endorsement_cert must have metadata.cert_type=endorsement"
+            )
+        if not StateVerifier.verify_certificate(endorsement):
+            raise ValueError("endorsement_cert failed cryptographic verification")
+        endorsement_block = {
+            "digest": certificate_wire_digest(endorsement_wire),
+            "pubkey_fp": endorsement.pubkey_fp,
+            "subject": endo_meta.get("subject"),
+            "bound_keys": endo_meta.get("bound_keys") or [],
+            "previous_cert_digest": endo_meta.get("previous_cert_digest"),
+            "issued_at_unix": endo_meta.get("issued_at_unix"),
+            "expires_at_unix": endo_meta.get("expires_at_unix"),
+        }
 
     agent_did = str(agent_meta.get("agent_did") or "unknown-agent")
     chain_line = _chain_summary(state_meta)
@@ -135,6 +156,8 @@ def compose_erc8004_passport(
             },
         },
     }
+    if endorsement_block is not None:
+        out["silentverify"]["cross_chain_bindings"] = endorsement_block
     if registrations:
         out["registrations"] = registrations
     return out
