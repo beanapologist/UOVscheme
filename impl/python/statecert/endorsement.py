@@ -72,7 +72,9 @@ def _normalize_bound_key(entry: Dict[str, Any]) -> Dict[str, str]:
 
 
 def _sort_bound_keys(keys: List[Dict[str, str]]) -> List[Dict[str, str]]:
-    return sorted(keys, key=lambda k: (k["chain_id"], k["address"], k.get("key_fp", "")))
+    return sorted(
+        keys, key=lambda k: (k["chain_id"], k["address"], k.get("key_fp", ""))
+    )
 
 
 @dataclass(frozen=True)
