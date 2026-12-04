@@ -157,7 +157,7 @@ const bare = await browser.newContext({ viewport });
 const barePage = await bare.newPage();
 await barePage.goto(`${BASE}/passport`, { waitUntil: "networkidle" });
 await barePage.getByTestId("no-wallet").waitFor();
-assert.equal(await barePage.getByTestId("supported-wallets").locator("a").count(), 6);
+assert.equal(await barePage.getByTestId("supported-wallets").locator("a").count(), 7);
 assert.match(await barePage.getByTestId("no-wallet").innerText(), /MetaMask/);
 await bare.close();
 

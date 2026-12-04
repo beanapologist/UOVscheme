@@ -28,6 +28,7 @@ import { toMessage } from "@/utils/functions";
 
 const SUPPORTED_WALLETS = [
     { name: "MetaMask", chain: "EVM", url: "https://metamask.io/download/" },
+    { name: "Rainbow", chain: "EVM", url: "https://rainbow.me/extension" },
     { name: "Rabby", chain: "EVM", url: "https://rabby.io/" },
     { name: "Coinbase Wallet", chain: "EVM", url: "https://www.coinbase.com/wallet/downloads" },
     { name: "Phantom", chain: "Solana", url: "https://phantom.com/download" },
@@ -203,7 +204,7 @@ export function Passport() {
             <Card>
                 <CardHeader>
                     <CardTitle>1. Wallet</CardTitle>
-                    <CardDescription>EVM wallets (MetaMask, Rabby, Coinbase…) and Solana wallets (Phantom, Solflare, Backpack).</CardDescription>
+                    <CardDescription>EVM wallets (MetaMask, Rainbow, Rabby, Coinbase…) and Solana wallets (Phantom, Solflare, Backpack).</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3">
                     {wallet ? (
