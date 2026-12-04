@@ -114,3 +114,77 @@ def error_detail(
     if extra:
         out.update(extra)
     return out
+
+
+_STATUS_CODES: Dict[int, str] = {
+    400: "invalid_request",
+    401: "unauthorized",
+    403: "forbidden",
+    404: "not_found",
+    405: "method_not_allowed",
+    409: "conflict",
+    410: "gone",
+    422: "validation_failed",
+    429: "rate_limited",
+    500: "internal",
+    502: "upstream_error",
+    503: "unavailable",
+    504: "upstream_timeout",
+}
+
+_RETRYABLE_STATUS = frozenset({429, 502, 503, 504})
+# Retrying cannot help until the quota window rolls over, so do not tell agents to retry.
+_NOT_RETRYABLE_CODES = frozenset({"quota_exceeded"})
+
+
+def error_envelope(
+    status_code: int,
+    detail: Any,
+    *,
+    code: Optional[str] = None,
+    retry_after: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Machine-readable error summary: stable ``code``, ``retryable`` and an optional ``hint``.
+
+    ``detail`` is whatever the route raised (a string or an ``error_detail`` dict). The original
+    value is kept next to this envelope so existing clients keep working.
+    """
+    if code is None and isinstance(detail, dict) and isinstance(detail.get("error"), str):
+        code = detail["error"]
+    code = code or _STATUS_CODES.get(status_code, "error")
+
+    if isinstance(detail, dict):
+        message = str(detail.get("message") or detail.get("error") or code)
+        hint = detail.get("hint")
+    else:
+        message = str(detail)
+        hint = None
+    hint = hint or hint_for_message(f"{code} {message}")
+
+    out: Dict[str, Any] = {
+        "code": code,
+        "message": message,
+        "status": status_code,
+        "retryable": status_code in _RETRYABLE_STATUS and code not in _NOT_RETRYABLE_CODES,
+    }
+    if hint:
+        out["hint"] = hint
+    if retry_after is not None:
+        out["retry_after_seconds"] = retry_after
+    return out
+
+
+def validation_fields(errors: Any) -> list[Dict[str, str]]:
+    fields = []
+    for err in errors:
+        loc = [str(x) for x in err.get("loc", ())]
+        if loc and loc[0] in ("body", "query", "path", "header"):
+            loc = loc[1:]
+        fields.append(
+            {
+                "field": ".".join(loc) or "body",
+                "message": str(err.get("msg", "invalid")),
+                "type": str(err.get("type", "")),
+            }
+        )
+    return fields

@@ -7,6 +7,7 @@ Run: ``./run_saas.sh`` from ``impl/python`` (see ``api/README.md``).
 from __future__ import annotations
 
 import os
+import re
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -21,13 +22,17 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.openapi.utils import get_openapi  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
+from fastapi.routing import APIRoute  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
-from slowapi import Limiter, _rate_limit_exceeded_handler  # noqa: E402
+from slowapi import Limiter  # noqa: E402
 from slowapi.errors import RateLimitExceeded  # noqa: E402
 from slowapi.util import get_remote_address  # noqa: E402
 
 from . import auth  # noqa: E402
+from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
+
 from .app_common import api_description  # noqa: E402
+from .errors import error_envelope, validation_fields  # noqa: E402
 from .deps import cors_origins  # noqa: E402
 from .routes_certs import router as certs_router  # noqa: E402
 from .routes_chains import router as chains_router  # noqa: E402
@@ -64,7 +69,16 @@ async def lifespan(app: FastAPI):
     yield
 
 
+def _operation_id(route: APIRoute) -> str:
+    """Stable, descriptive operationId (e.g. ``certs_agent_issue_post``) for generated clients and agents."""
+    path = route.path_format.removeprefix("/api/v1")
+    slug = re.sub(r"[^a-zA-Z0-9]+", "_", path).strip("_") or "root"
+    method = sorted(route.methods or {"get"})[0].lower()
+    return f"{slug}_{method}"
+
+
 app = FastAPI(
+    generate_unique_id_function=_operation_id,
     title="SilentVerify API",
     version="1.1.0",
     description=api_description(),
@@ -90,7 +104,32 @@ app = FastAPI(
 )
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+_RATE_LIMIT_RETRY_SECONDS = 60
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_handler(_request: Request, exc: RateLimitExceeded):
+    detail = f"Rate limit exceeded: {exc.detail}"
+    return JSONResponse(
+        status_code=429,
+        content={
+            "detail": detail,
+            "error": error_envelope(
+                429, detail, code="rate_limited", retry_after=_RATE_LIMIT_RETRY_SECONDS
+            ),
+        },
+        headers={"Retry-After": str(_RATE_LIMIT_RETRY_SECONDS)},
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(_request: Request, exc: StarletteHTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "error": error_envelope(exc.status_code, exc.detail)},
+        headers=getattr(exc, "headers", None),
+    )
 
 
 @app.exception_handler(RequestValidationError)
@@ -117,7 +156,9 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
     detail = {"errors": exc.errors()}
     if hints:
         detail["hints"] = list(dict.fromkeys(hints))
-    return JSONResponse(status_code=422, content={"detail": detail})
+    envelope = error_envelope(422, "Request validation failed", code="validation_failed")
+    envelope["fields"] = validation_fields(exc.errors())
+    return JSONResponse(status_code=422, content={"detail": detail, "error": envelope})
 
 
 app.add_middleware(
@@ -133,6 +174,8 @@ _PUBLIC = {
     "/api/v1/health",
     "/api/v1/params",
     "/api/v1/keys/{pubkey_fp}",
+    "/.well-known/silentverify.json",
+    "/llms.txt",
     "/api/v1/chains",
     "/api/v1/chains/evm/hints",
     "/api/v1/billing/status",

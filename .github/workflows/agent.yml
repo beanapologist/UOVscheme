@@ -1,0 +1,47 @@
+name: Agent package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/agent/**'
+      - 'silent-verify-client/lib/passport/**'
+      - '.github/workflows/agent.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'packages/agent/**'
+      - 'silent-verify-client/lib/passport/**'
+      - '.github/workflows/agent.yml'
+
+jobs:
+  test:
+    name: Typecheck / test / build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The package vendors the web client's verifier, which imports its crypto dependencies.
+      - name: Install client dependencies
+        working-directory: silent-verify-client
+        run: yarn install --frozen-lockfile
+
+      - name: Install package dependencies
+        working-directory: packages/agent
+        run: yarn install --frozen-lockfile
+
+      - name: Typecheck
+        working-directory: packages/agent
+        run: yarn typecheck
+
+      - name: Test
+        working-directory: packages/agent
+        run: yarn test
+
+      - name: Build
+        working-directory: packages/agent
+        run: yarn build
