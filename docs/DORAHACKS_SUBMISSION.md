@@ -35,7 +35,7 @@ Cross-ecosystem state is cheap to *emit* but expensive to *trust*: bridges (cust
 2. **Issue** \(\sigma\) with the UOV signing path (vinegar sample → linear solve → apply \(T^{-1}\)).
 3. **Verify** \(P(\sigma) = y\) with the public map only.
 
-The Lean layer proves **completeness**: legitimate signatures always verify (`correctness` / `sign_then_verify` in `SchemeCorrectness.lean`). The **issuance / verification pipeline** for interoperability is implemented in Python as versioned JSON: `impl/python/uov/certificate.py` (schema **`silentverify.state_cert/v1`**; legacy payloads **`fieldcert.state_cert/v1`** and **`eigenverse.state_cert/v1`** are still accepted on parse).
+The Lean layer proves **completeness**: legitimate signatures always verify (`correctness` / `sign_then_verify` in `SchemeCorrectness.lean`). The **issuance / verification pipeline** for interoperability is implemented in Python as versioned JSON: `impl/python/uov/certificate.py` (schema **`silentverify.state_cert/v2`**; legacy payloads **`fieldcert.state_cert/v1`** and **`eigenverse.state_cert/v1`** are still accepted on parse).
 
 ---
 
@@ -116,7 +116,7 @@ Optional Bedrock only for **non-cryptographic** analytics (fraud / traffic patte
 ## Repository and build
 
 - **This repo:** [UOVscheme](https://github.com/beanapologist/UOVscheme) — `lake build`, `impl/python` pytest.
-- **Certificate schema:** `silentverify.state_cert/v1` — see `uov/certificate.py` (legacy read: `fieldcert.state_cert/v1`, `eigenverse.state_cert/v1`).
+- **Certificate schema:** `silentverify.state_cert/v2` — see `uov/certificate.py` (legacy read: `fieldcert.state_cert/v1`, `eigenverse.state_cert/v1`).
 
 ---
 

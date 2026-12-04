@@ -22,7 +22,7 @@ import {
     type TrailVerification,
 } from "@/lib/passport/trail";
 import { detectWallets, type ConnectedWallet, type DetectedWallet } from "@/lib/passport/wallets";
-import { issueAgentCert, verifyCertSignature } from "@/services/passportService";
+import { issueAgentCert } from "@/services/passportService";
 import { MAX_ENTRIES_PER_TRAIL, usePassportStore } from "@/stores/usePassportStore";
 import { toMessage } from "@/utils/functions";
 
@@ -161,7 +161,7 @@ export function Passport() {
     const verify = () =>
         run("verify", async () => {
             if (!activeDid || !activeTrail) return;
-            const res = await verifyTrail(activeTrail.entries, { verifySignature: verifyCertSignature });
+            const res = await verifyTrail(activeTrail.entries);
             setResult(res);
             if (res.ok) toast.success("Trail verified");
             else toast.error("Trail failed verification");

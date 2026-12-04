@@ -1,5 +1,6 @@
 import { canonicalJson, certificateWireDigest, sha256Bytes, type Json } from "./canonical";
 import { agentDigestFromMetadata } from "./digest";
+import { verifyUovCertificate } from "./uov";
 import {
     addressFromDid,
     verifyWalletSignature,
@@ -14,6 +15,7 @@ export type CertWire = {
     v: number;
     digest_y: number[];
     sigma: number[];
+    public_key?: unknown;
     pubkey_fp: string;
     metadata: {
         cert_type?: string;
@@ -169,17 +171,17 @@ const pass = (detail: string): CheckResult => ({ ok: true, detail });
 const fail = (detail: string): CheckResult => ({ ok: false, detail });
 
 /**
- * Independent audit of a trail. `verifySignature` is the UOV check (the public
- * `/certs/verify` route); everything else is recomputed locally because that
- * route does not bind `metadata` to `digest_y`.
+ * Independent audit of a trail. Every check, including the UOV signature, is recomputed locally:
+ * the verdict depends only on the entries and on `expectedIssuerFp` (a fingerprint you trust).
+ * `verifySignature` exists only to inject a stub in tests; the app does not use it.
  */
 export async function verifyTrail(
     entries: TrailEntry[],
     opts: {
-        verifySignature: (wire: CertWire) => Promise<boolean>;
+        verifySignature?: (wire: CertWire) => Promise<boolean>;
         expectedIssuerFp?: string;
         nowUnix?: number;
-    }
+    } = {}
 ): Promise<TrailVerification> {
     const now = opts.nowUnix ?? Math.floor(Date.now() / 1000);
     const sorted = [...entries].sort((a, b) => a.seq - b.seq);
@@ -193,12 +195,17 @@ export async function verifyTrail(
         const md = w.metadata;
 
         let signature: CheckResult;
-        try {
-            signature = (await opts.verifySignature(w))
-                ? pass("UOV signature valid")
-                : fail("UOV signature invalid");
-        } catch (err) {
-            signature = fail(`verify request failed: ${(err as Error).message}`);
+        if (opts.verifySignature) {
+            try {
+                signature = (await opts.verifySignature(w))
+                    ? pass("UOV signature valid")
+                    : fail("UOV signature invalid");
+            } catch (err) {
+                signature = fail(`verify request failed: ${(err as Error).message}`);
+            }
+        } else {
+            const v = verifyUovCertificate(w as never, { pinnedFingerprint: issuer ?? undefined });
+            signature = v.ok ? pass(v.reason) : fail(v.reason);
         }
 
         let claimsBound: CheckResult;

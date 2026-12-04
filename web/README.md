@@ -1,3 +1,7 @@
+> **Not a secure verifier.** This demo still issues and verifies `silentverify.state_cert/v1`, which embeds the
+> signing key in the certificate, so anyone can forge it. The Python and TypeScript verifiers use schema v2 and reject
+> v1. The Rust crate has not been ported yet.
+
 # SilentVerify mini-site (static)
 
 Single-page explainer plus a **WASM-backed** demo: generate `silentverify.state_cert/v1` JSON in the browser (Rust `uov` + `wasm-bindgen`) and run cryptographic verify `P(σ) = y`.

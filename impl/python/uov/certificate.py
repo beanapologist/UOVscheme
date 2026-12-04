@@ -1,8 +1,12 @@
 """Versioned state certificates: JSON wire format + issue / verify pipeline.
 
-Schema ``silentverify.state_cert/v1`` carries a digest ``y``, signature ``sigma``,
-and **public** key material (``q``, ``o``, ``v``, central map ``F``, matrix ``T``)
-so verifiers never need ``T_inv``.  Issuance requires a full :class:`UOVKey`.
+Schema ``silentverify.state_cert/v2`` carries a digest ``y``, signature ``sigma`` and the
+**public map** ``P = F ∘ T`` as explicit quadratic polynomials (see :mod:`uov.public_map`).
+Verification evaluates ``P(sigma) = y`` and needs nothing else.  Issuance requires a full
+:class:`UOVKey`.
+
+Schema ``v1`` embedded ``F`` and ``T``, which together are the signing key, so any holder of a
+``v1`` certificate could forge new ones.  ``v1`` documents can still be parsed but never verify.
 """
 
 from __future__ import annotations
@@ -13,72 +17,27 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from .central_map import CentralMap, CentralMapComp
-from .field import gf_matinv
 from .message_hash import hash_message_to_digest
+from .public_map import PublicMap
 from .scheme import UOVKey
 
 
+SCHEMA_V2 = "silentverify.state_cert/v2"
+# Insecure: embeds the signing key. Parsed for diagnostics, never verified.
 SCHEMA_V1 = "silentverify.state_cert/v1"
-# Legacy identifiers (still accepted when parsing JSON).
+# Legacy identifiers (also schema v1 semantics, never verified).
 SCHEMA_LEGACY_FIELDCERT = "fieldcert.state_cert/v1"
 SCHEMA_LEGACY_EIGENVERSE = "eigenverse.state_cert/v1"
 
 
-def _comp_to_wire(c: CentralMapComp) -> Dict[str, Any]:
-    return {
-        "A": c.A,
-        "B": c.B,
-        "c": c.c,
-        "d": c.d,
-        "e": c.e,
-    }
-
-
-def _comp_from_wire(q: int, o: int, v: int, d: Dict[str, Any]) -> CentralMapComp:
-    return CentralMapComp(
-        q=q,
-        o=o,
-        v=v,
-        A=d["A"],
-        B=d["B"],
-        c=d["c"],
-        d=d["d"],
-        e=int(d["e"]),
-    )
-
-
 def public_key_wire(key: UOVKey) -> Dict[str, Any]:
-    """Serializable public material (no ``T_inv``)."""
-    return {
-        "q": key.q,
-        "o": key.o,
-        "v": key.v,
-        "central_map": {"comps": [_comp_to_wire(c) for c in key.F.comps]},
-        "T": key.T,
-    }
-
-
-def uovkey_from_public_wire(d: Dict[str, Any]) -> UOVKey:
-    """Reconstruct a :class:`UOVKey` for verification-only use (computes ``T_inv``)."""
-    q, o, v = int(d["q"]), int(d["o"]), int(d["v"])
-    comps_data = d["central_map"]["comps"]
-    F = CentralMap(
-        q=q,
-        o=o,
-        v=v,
-        comps=[_comp_from_wire(q, o, v, c) for c in comps_data],
-    )
-    T = d["T"]
-    T_inv = gf_matinv(T, q)
-    if T_inv is None:
-        raise ValueError("public key matrix T is singular")
-    return UOVKey(q=q, o=o, v=v, F=F, T=T, T_inv=T_inv)
+    """Serializable public material: the composed public map only (no ``F``, ``T`` or ``T_inv``)."""
+    return PublicMap.from_key(key).to_wire()
 
 
 @dataclass
 class StateCertificateV1:
-    """In-memory certificate (schema v1)."""
+    """In-memory certificate (schema v2; v1 parses but never verifies)."""
 
     q: int
     o: int
@@ -87,11 +46,11 @@ class StateCertificateV1:
     sigma: List[int]
     public_key: Dict[str, Any]
     message_sha256_hex: Optional[str] = None
-    schema_version: str = field(default=SCHEMA_V1, init=False)
+    schema_version: str = field(default=SCHEMA_V2, init=False)
 
     def to_wire_dict(self) -> Dict[str, Any]:
         out: Dict[str, Any] = {
-            "schema_version": SCHEMA_V1,
+            "schema_version": self.schema_version,
             "q": self.q,
             "o": self.o,
             "v": self.v,
@@ -109,7 +68,12 @@ class StateCertificateV1:
     @staticmethod
     def from_wire_dict(d: Dict[str, Any]) -> "StateCertificateV1":
         sv = d.get("schema_version")
-        if sv not in (SCHEMA_V1, SCHEMA_LEGACY_FIELDCERT, SCHEMA_LEGACY_EIGENVERSE):
+        if sv not in (
+            SCHEMA_V2,
+            SCHEMA_V1,
+            SCHEMA_LEGACY_FIELDCERT,
+            SCHEMA_LEGACY_EIGENVERSE,
+        ):
             raise ValueError(f"unsupported schema_version: {sv!r}")
         cert = StateCertificateV1(
             q=int(d["q"]),
@@ -120,6 +84,7 @@ class StateCertificateV1:
             public_key=dict(d["public_key"]),
             message_sha256_hex=d.get("message_sha256_hex"),
         )
+        cert.schema_version = sv
         return cert
 
     @staticmethod
@@ -153,19 +118,16 @@ def issue_message_certificate(key: UOVKey, message: bytes, rng) -> StateCertific
 
 
 def verify_certificate(cert: StateCertificateV1) -> bool:
-    """Return True iff ``P(sigma) = digest_y`` under the embedded public key."""
-    if cert.schema_version != SCHEMA_V1:
+    """Return True iff ``P(sigma) = digest_y`` under the embedded public map (schema v2 only)."""
+    if cert.schema_version != SCHEMA_V2:
         return False
-    if len(cert.digest_y) != cert.o or len(cert.sigma) != cert.o + cert.v:
-        return False
-    pk = dict(cert.public_key)
     try:
-        vk = uovkey_from_public_wire(pk)
+        pm = PublicMap.from_wire(dict(cert.public_key))
     except (KeyError, ValueError, TypeError):
         return False
-    if vk.q != cert.q or vk.o != cert.o or vk.v != cert.v:
+    if pm.q != cert.q or pm.o != cert.o or pm.v != cert.v:
         return False
-    return vk.verify(cert.digest_y, cert.sigma)
+    return pm.verify(list(cert.digest_y), list(cert.sigma))
 
 
 def message_matches_certificate(cert: StateCertificateV1, message: bytes) -> bool:
@@ -188,12 +150,12 @@ def b64decode_canonical(token: str) -> Dict[str, Any]:
 
 
 __all__ = [
+    "SCHEMA_V2",
     "SCHEMA_V1",
     "SCHEMA_LEGACY_FIELDCERT",
     "SCHEMA_LEGACY_EIGENVERSE",
     "StateCertificateV1",
     "public_key_wire",
-    "uovkey_from_public_wire",
     "issue_digest_certificate",
     "issue_message_certificate",
     "verify_certificate",

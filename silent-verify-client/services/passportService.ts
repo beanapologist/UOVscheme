@@ -17,12 +17,3 @@ export async function issueAgentCert(key: string, body: AgentIssueBody) {
     }
     return JSON.parse(text).cert as CertWire;
 }
-
-export async function verifyCertSignature(wire: CertWire) {
-    const resp = await api.post("/certs/verify", {
-        body: JSON.stringify({ cert: wire }),
-    });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const data = await resp.json();
-    return data.valid === true;
-}

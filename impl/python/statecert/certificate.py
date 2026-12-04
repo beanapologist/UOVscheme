@@ -11,6 +11,7 @@ from uov.certificate import (
     SCHEMA_LEGACY_EIGENVERSE,
     SCHEMA_LEGACY_FIELDCERT,
     SCHEMA_V1,
+    SCHEMA_V2,
     StateCertificateV1,
     verify_certificate as uov_verify,
 )
@@ -60,6 +61,7 @@ class StateCertificate:
     @staticmethod
     def from_wire_dict(d: Dict[str, Any]) -> "StateCertificate":
         if d.get("schema_version") not in (
+            SCHEMA_V2,
             SCHEMA_V1,
             SCHEMA_LEGACY_FIELDCERT,
             SCHEMA_LEGACY_EIGENVERSE,

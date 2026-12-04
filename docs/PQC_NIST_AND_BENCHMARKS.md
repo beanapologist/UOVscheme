@@ -132,7 +132,7 @@ These profiles are **SilentVerify demo defaults**, not `OV-Ip` / `OV-III` byte l
 | Layer | Role |
 |-------|------|
 | **Lean** | Proof of **algebraic** correctness and conditional EUF-CMA statement (`SchemeCorrectness.lean`, `UOVSecurity.lean`). |
-| **Python** | Reference sign/verify + `silentverify.state_cert/v1` wire format. |
+| **Python** | Reference sign/verify + `silentverify.state_cert/v2` wire format. |
 | **Contracts** | Anchor registry only — not a full PQ verifier precompile. |
 
 For hackathon reviewers: compare **certificate size** (especially **σ**) and **verifier work** (one public-map evaluation) against ML-DSA-sized artifacts when reasoning about middleware and cross-chain attestations — after reading the **size** and **gas** tradeoffs above.

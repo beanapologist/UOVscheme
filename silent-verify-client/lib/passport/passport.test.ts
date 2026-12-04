@@ -25,8 +25,6 @@ const entriesOf = (f: Fixture): TrailEntry[] =>
         digest: e.digest,
     }));
 
-const sigOk = async () => true;
-
 test("canonical JSON matches Python (incl. non-ASCII + sorted keys)", () => {
     assert.equal(canonicalJson({ b: 1, a: "é✓🚀" }), '{"a":"\\u00e9\\u2713\\ud83d\\ude80","b":1}');
     assert.throws(() => canonicalJson({ x: 1.5 }));
@@ -46,7 +44,7 @@ test("AgentIdentity -> digest_y derivation equals the Python reference", () => {
 });
 
 test("untampered chain passes every check except the (absent) wallet binding", async () => {
-    const res = await verifyTrail(entriesOf(fixture), { verifySignature: sigOk, nowUnix: 1 });
+    const res = await verifyTrail(entriesOf(fixture), { nowUnix: 1 });
     for (const e of res.entries) {
         assert.ok(e.checks.signature.ok);
         assert.ok(e.checks.claimsBound.ok, `claims ${e.seq}`);
@@ -60,7 +58,7 @@ test("untampered chain passes every check except the (absent) wallet binding", a
 test("editing signed claims is detected", async () => {
     const t = entriesOf(fixture);
     (t[1].wire.metadata.task_context as Record<string, Json>).data = { side: "sell", qty: 999 };
-    const res = await verifyTrail(t, { verifySignature: sigOk, nowUnix: 1 });
+    const res = await verifyTrail(t, { nowUnix: 1 });
     assert.equal(res.entries[1].checks.claimsBound.ok, false);
 });
 
@@ -68,20 +66,28 @@ test("removing or reordering an entry breaks the chain", async () => {
     const t = entriesOf(fixture);
     const dropped = [t[0], { ...t[2], seq: 1 }];
     dropped[1].wire.metadata.task_context = { ...dropped[1].wire.metadata.task_context, seq: 1 };
-    const res = await verifyTrail(dropped, { verifySignature: sigOk, nowUnix: 1 });
+    const res = await verifyTrail(dropped, { nowUnix: 1 });
     assert.equal(res.entries[1].checks.chainLink.ok, false);
 });
 
 test("a cert signed by a different issuer key is flagged", async () => {
     const t = entriesOf(fixture);
     t[2].wire.pubkey_fp = "0".repeat(64);
-    const res = await verifyTrail(t, { verifySignature: sigOk, nowUnix: 1 });
+    const res = await verifyTrail(t, { nowUnix: 1 });
     assert.equal(res.entries[2].checks.issuer.ok, false);
 });
 
-test("failed UOV signature is flagged", async () => {
-    const res = await verifyTrail(entriesOf(fixture), { verifySignature: async () => false, nowUnix: 1 });
-    assert.ok(res.entries.every((e) => !e.checks.signature.ok));
+test("a corrupted UOV signature is flagged without any server call", async () => {
+    const t = entriesOf(fixture);
+    t[1].wire.sigma = t[1].wire.sigma.map((x, i) => (i === 0 ? (x + 1) % t[1].wire.q : x));
+    const res = await verifyTrail(t, { nowUnix: 1 });
+    assert.equal(res.entries[0].checks.signature.ok, true);
+    assert.equal(res.entries[1].checks.signature.ok, false);
+});
+
+test("a trail pinned to a different issuer fingerprint fails every entry", async () => {
+    const res = await verifyTrail(entriesOf(fixture), { expectedIssuerFp: "0".repeat(64), nowUnix: 1 });
+    assert.ok(res.entries.every((e) => !e.checks.signature.ok && !e.checks.issuer.ok));
 });
 
 test("EVM wallet signature round-trips and rejects tampering", async () => {

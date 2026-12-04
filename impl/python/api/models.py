@@ -240,36 +240,32 @@ class EndorsementVerifyRequest(CertVerifyRequest):
     )
 
 
-class CentralMapCompWire(BaseModel):
-    """One central-map component in the public key."""
+class PublicPolyWire(BaseModel):
+    """One public quadratic polynomial P_k(σ) = Σ quad[i,j]·σ_i·σ_j + Σ lin[i]·σ_i + const."""
 
-    A: List[List[int]] = Field(description="o×o matrix")
-    B: List[List[int]] = Field(description="o×v matrix")
-    c: List[int] = Field(description="oil linear term, length o")
-    d: List[int] = Field(description="vinegar linear term, length v")
-    e: int = Field(description="constant term in GF(q)")
-
-
-class CentralMapWire(BaseModel):
-    comps: List[CentralMapCompWire]
+    quad: List[int] = Field(description="upper-triangular coefficients (i <= j), length n(n+1)/2")
+    lin: List[int] = Field(description="linear coefficients, length n = o+v")
+    const: int = Field(description="constant term in GF(q)")
 
 
 class PublicKeyWire(BaseModel):
+    """Public verification map P = F∘T. Contains no signing material."""
+
+    format: str = Field(default="uov-public-map/v1", examples=["uov-public-map/v1"])
     q: int = Field(description="Prime field size")
-    o: int = Field(description="Oil variables")
+    o: int = Field(description="Oil variables (= number of polynomials)")
     v: int = Field(description="Vinegar variables")
-    central_map: CentralMapWire
-    T: List[List[int]] = Field(description="(o+v)×(o+v) change-of-variables matrix")
+    polys: List[PublicPolyWire]
 
 
 class StateCertWire(BaseModel):
-    """UOV state certificate on the wire (``silentverify.state_cert/v1``)."""
+    """UOV state certificate on the wire (``silentverify.state_cert/v2``)."""
 
     model_config = ConfigDict(extra="allow")
 
     schema_version: str = Field(
-        default="silentverify.state_cert/v1",
-        examples=["silentverify.state_cert/v1"],
+        default="silentverify.state_cert/v2",
+        examples=["silentverify.state_cert/v2"],
     )
     q: int
     o: int

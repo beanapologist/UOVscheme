@@ -59,15 +59,6 @@ async function issue(key: string, body: AgentIssueBody): Promise<CertWire> {
     return (await r.json()).cert as CertWire;
 }
 
-async function verifySignature(wire: CertWire): Promise<boolean> {
-    const r = await fetch(`${API}/certs/verify`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ cert: wire }),
-    });
-    return r.ok && (await r.json()).valid === true;
-}
-
 async function main() {
     const account = privateKeyToAccount(
         (process.env.BOT_PRIVATE_KEY as `0x${string}` | undefined) ?? generatePrivateKey()
@@ -157,7 +148,7 @@ async function main() {
         console.log("\n!! TAMPER=1: edited trade #2 after signing");
     }
 
-    const result = await verifyTrail(trail, { verifySignature });
+    const result = await verifyTrail(trail);
     console.log("\naudit:");
     for (const e of result.entries) {
         const bad = Object.entries(e.checks).filter(([, c]) => !c.ok);
