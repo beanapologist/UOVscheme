@@ -114,13 +114,18 @@ await click('[data-testid="record-action"]');
 await page.getByText(/floats are not allowed/).first().waitFor();
 await page.getByTestId("action-data").fill("{}");
 
-step("verify trail -> VERIFIED");
+step("verify trail -> VERIFIED, computed locally with no server verification call");
+const serverVerifyCalls = [];
+page.on("request", (r) => {
+    if (/\/certs\/verify/.test(r.url())) serverVerifyCalls.push(r.url());
+});
 await click('[data-testid="verify-trail"]');
 await page.getByTestId("verdict").filter({ hasText: "VERIFIED" }).waitFor({ timeout: 30000 });
 for (const i of [0, 1, 2]) {
     await page.getByTestId(`check-${i}-wallet`).filter({ hasText: "✓" }).waitFor();
     await page.getByTestId(`check-${i}-signature`).filter({ hasText: "✓" }).waitFor();
 }
+assert.deepEqual(serverVerifyCalls, [], "verification must not call the server");
 await page.getByTestId("entry-0").scrollIntoViewIfNeeded();
 await page.waitForTimeout(800);
 

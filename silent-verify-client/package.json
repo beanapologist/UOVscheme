@@ -9,7 +9,7 @@
         "build": "next build",
         "start": "next start",
         "lint": "eslint",
-        "test:passport": "tsx --test lib/passport/passport.test.ts",
+        "test:passport": "tsx --test lib/passport/passport.test.ts lib/passport/uov.test.ts",
         "bot": "tsx scripts/paper-trading-bot.ts",
         "e2e": "node e2e/passport.e2e.mjs"
     },
