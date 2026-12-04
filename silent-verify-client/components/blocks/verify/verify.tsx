@@ -23,6 +23,8 @@ import {
     toMessage,
 } from "@/utils/functions";
 import { VerifyCertResult } from "./VerifyCertResult";
+import { ShareCertificate } from "@/components/blocks/passport/ShareCertificate";
+import { certFileLabel } from "@/lib/passport/export";
 import { Input } from "@/components/ui/Input";
 import { useQueryParams } from "@/hooks";
 import { FileBraces } from "lucide-react";
@@ -147,6 +149,13 @@ export function Verify() {
                     a certificate is valid, and no API key is required.
                 </p>
                 {data && <VerifyCertResult data={data.data} wire={data.wire} />}
+                {data?.data.valid && (
+                    <ShareCertificate
+                        wire={data.wire}
+                        label={certFileLabel(data.wire)}
+                        title="Share this verified certificate"
+                    />
+                )}
                 {verification.isError && submitted !== null && (
                     <p className="text-error" data-testid="verify-error">{toMessage(verification.error)}</p>
                 )}

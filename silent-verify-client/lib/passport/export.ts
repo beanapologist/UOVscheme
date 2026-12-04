@@ -94,3 +94,65 @@ export async function buildCertPdf({ wire, link }: CertPdfInput): Promise<Uint8A
 
     return pdf.save();
 }
+
+export function escapeHtml(text: string): string {
+    return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+export function certFileLabel(wire: { metadata?: Record<string, unknown> }): string {
+    const meta = wire.metadata ?? {};
+    const source = String(meta.agent_did ?? (meta.chain_id ? `${meta.chain_id}-${meta.block_height ?? ""}` : "certificate"));
+    const slug = source.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+    return slug || "certificate";
+}
+
+export type PrintDocInput = {
+    wire: CertWire;
+    link: string;
+    qr: string;
+    autoPrint?: boolean;
+};
+
+/** Self-contained printable page: QR code, verify link and the full certificate JSON. */
+export function buildPrintHtml({ wire, link, qr, autoPrint = true }: PrintDocInput): string {
+    const meta = wire.metadata ?? {};
+    const rows: Array<[string, string]> = [
+        ["Type", String(meta.cert_type ?? "agent")],
+        ["Agent DID", String(meta.agent_did ?? "-")],
+        ["Issuer fingerprint", wire.pubkey_fp],
+    ];
+    const details = rows
+        .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`)
+        .join("");
+    const script = autoPrint ? "<script>window.addEventListener('load',function(){window.print()})</script>" : "";
+    return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>SilentVerify certificate</title>
+<style>
+body{font-family:Helvetica,Arial,sans-serif;color:#1a1a1f;margin:32px;max-width:720px}
+h1{font-size:22px;margin:0 0 16px}
+.top{display:flex;gap:24px;align-items:flex-start}
+dl{margin:0;flex:1;min-width:0}
+dt{font-size:11px;font-weight:bold;color:#666;margin-top:10px}
+dd{margin:2px 0 0;font-family:Courier,monospace;font-size:12px;word-break:break-all}
+img{width:220px;height:220px}
+h2{font-size:14px;margin:24px 0 6px}
+p,code,pre{font-size:11px}
+code,pre{font-family:Courier,monospace;word-break:break-all;white-space:pre-wrap}
+pre{border:1px solid #ccc;padding:8px;border-radius:4px}
+@media print{body{margin:12mm}}
+</style></head><body>
+<h1>SilentVerify certificate</h1>
+<div class="top"><dl>${details}</dl><img src="${escapeHtml(qr)}" alt="QR code linking to the verifier"></div>
+<h2>Verify this certificate</h2>
+<p>Scan the QR code or open the link. Verification runs in your browser against the issuer fingerprint you trust.</p>
+<code>${escapeHtml(link)}</code>
+<h2>Certificate JSON</h2>
+<pre>${escapeHtml(JSON.stringify(wire, null, 2))}</pre>
+${script}
+</body></html>`;
+}

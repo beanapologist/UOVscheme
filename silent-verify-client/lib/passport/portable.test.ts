@@ -14,7 +14,7 @@ import {
 } from "./portable";
 import { publicKeyFingerprint, type PublicMapWire } from "./uov";
 import { verifyCertificateLocally } from "./portable";
-import { buildCertPdf, qrDataUrl } from "./export";
+import { buildCertPdf, buildPrintHtml, certFileLabel, escapeHtml, qrDataUrl } from "./export";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 
 type Fixture = { did: string; entries: { wire: CertWire; digest: string }[] };
@@ -187,4 +187,22 @@ test("verify page verdict: key from a later source when the embedded key is wron
 test("verify page verdict rejects non-certificates", async () => {
     await assert.rejects(verifyCertificateLocally({ foo: 1 }, { pinnedFingerprint: fp }));
     await assert.rejects(verifyCertificateLocally(null, { pinnedFingerprint: fp }));
+});
+
+test("print document carries QR, link and full JSON, and escapes markup", () => {
+    const wire = structuredClone(genesis);
+    wire.metadata = { ...wire.metadata, agent_did: 'did:x:<script>alert("1")</script>' };
+    const html = buildPrintHtml({ wire, link: "https://example.test/v#abc&x=<1>", qr: "data:image/png;base64,AAAA" });
+    assert.match(html, /<img src="data:image\/png;base64,AAAA"/);
+    assert.ok(html.includes("https://example.test/v#abc&amp;x=&lt;1&gt;"));
+    assert.ok(html.includes(escapeHtml(JSON.stringify(wire, null, 2))));
+    assert.ok(!html.includes("<script>alert"));
+    assert.ok(html.includes("window.print()"));
+    assert.ok(!buildPrintHtml({ wire, link: "l", qr: "q", autoPrint: false }).includes("window.print()"));
+});
+
+test("file label is a safe slug", () => {
+    assert.equal(certFileLabel({ metadata: { agent_did: "did:example:Acme Agent/7" } }), "did-example-acme-agent-7");
+    assert.equal(certFileLabel({ metadata: { chain_id: "eip155:1", block_height: "19000000" } }), "eip155-1-19000000");
+    assert.equal(certFileLabel({ metadata: {} }), "certificate");
 });

@@ -75,10 +75,49 @@ await certBox.fill(JSON.stringify(wire));
 await page.getByRole("button", { name: "Verify", exact: true }).click();
 await page.getByRole("heading", { name: "Valid Certificate" }).waitFor({ timeout: 20000 });
 
+async function checkSharePanel(expectedDid) {
+    await page.getByTestId("share-qr").waitFor({ timeout: 20000 });
+    const link = (await page.getByTestId("share-link").textContent()).trim();
+    assert.ok(link.startsWith(`${BASE}/v#`), link);
+
+    const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByTestId("download-json").click(),
+    ]);
+    const { readFile } = await import("node:fs/promises");
+    const saved = JSON.parse(await readFile(await download.path(), "utf8"));
+    assert.equal(saved.metadata.agent_did, expectedDid);
+    assert.ok(saved.public_key, "downloaded JSON keeps the full certificate with its public key");
+
+    const [popup] = await Promise.all([
+        page.waitForEvent("popup"),
+        page.getByTestId("print-certificate").click(),
+    ]);
+    await popup.waitForLoadState("domcontentloaded");
+    const qrSrc = await popup.locator("img").getAttribute("src");
+    assert.ok(qrSrc?.startsWith("data:image/png;base64,"), "print page shows the QR code");
+    const body = await popup.locator("pre").textContent();
+    assert.equal(JSON.parse(body).metadata.agent_did, expectedDid);
+    assert.ok((await popup.content()).includes(link.replace(/&/g, "&amp;")));
+    await popup.close();
+}
+await checkSharePanel("did:example:portable-e2e");
+
 await certBox.fill(JSON.stringify({ ...wire, metadata: { ...wire.metadata, agent_did: "did:example:forged" } }));
 await page.getByRole("button", { name: "Verify", exact: true }).click();
 await page.getByRole("heading", { name: "Invalid or tampered" }).waitFor({ timeout: 20000 });
 assert.deepEqual(serverVerifyCalls, [], "/verify must not ask the server whether a certificate is valid");
+
+await page.goto(`${BASE}/docs?demo=agent`, { waitUntil: "networkidle" });
+await page.waitForFunction(
+    () => (document.querySelector('input[type="password"]')?.value ?? "").length > 0,
+    null,
+    { timeout: 20000 }
+);
+await page.getByRole("tab", { name: "Issue agent cert" }).click();
+await page.getByRole("button", { name: "Issue agent certificate" }).click();
+await page.getByTestId("issued-certificate").waitFor({ timeout: 30000 });
+await checkSharePanel("did:example:acme-deploy-bot");
 
 assert.deepEqual(pageErrors, [], "page raised uncaught errors");
 await browser.close();
