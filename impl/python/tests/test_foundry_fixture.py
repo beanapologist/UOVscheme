@@ -26,5 +26,5 @@ def test_foundry_fixture_wire_verifies_in_python():
 
 def test_foundry_fixture_wire_is_silentverify_schema():
     d = json.loads(WIRE.read_text(encoding="utf-8"))
-    assert d.get("schema_version") == "silentverify.state_cert/v1"
+    assert d.get("schema_version") == "silentverify.state_cert/v2"
     assert d.get("q") == 251 and d.get("o") == 8 and d.get("v") == 24

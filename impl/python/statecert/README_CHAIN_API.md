@@ -42,7 +42,7 @@ The hosted mini-site is **HTTPS**. Browsers **block** `fetch()` to `http://127.0
   "rpc_url": "https://ethereum.publicnode.com",
   "block": "latest",
   "caip2_chain_id": "eip155:1",
-  "certificate": { "schema_version": "silentverify.state_cert/v1", "...": "..." }
+  "certificate": { "schema_version": "silentverify.state_cert/v2", "...": "..." }
 }
 ```
 
@@ -63,7 +63,7 @@ After resolving the anchor block, the server calls `eth_blockNumber` and require
 
 ```json
 {
-  "certificate": { "schema_version": "silentverify.state_cert/v1", "...": "..." },
+  "certificate": { "schema_version": "silentverify.state_cert/v2", "...": "..." },
   "src": {
     "rpc_url": "https://ethereum.publicnode.com",
     "block": "finalized",
@@ -100,7 +100,7 @@ Example (EVM mainnet + Solana mainnet-beta):
 
 ```json
 {
-  "certificate": { "schema_version": "silentverify.state_cert/v1", "...": "..." },
+  "certificate": { "schema_version": "silentverify.state_cert/v2", "...": "..." },
   "src": {
     "kind": "evm",
     "rpc_url": "https://ethereum.publicnode.com",
