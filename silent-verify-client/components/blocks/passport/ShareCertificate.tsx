@@ -5,9 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
-import { buildCertPdf, qrDataUrl } from "@/lib/passport/export";
+import { buildCertPdf, buildPrintHtml, loadLogoBytes, qrDataUrl } from "@/lib/passport/export";
 import { encodeCompactCert, toCompactCert, verificationLink } from "@/lib/passport/portable";
 import type { CertWire } from "@/lib/passport/trail";
+import type { Wire } from "@/types";
 import { toMessage } from "@/utils/functions";
 
 function saveBlob(bytes: Uint8Array, type: string, filename: string) {
@@ -22,7 +23,14 @@ function saveBlob(bytes: Uint8Array, type: string, filename: string) {
     URL.revokeObjectURL(url);
 }
 
-export function ShareCertificate({ wire, label }: { wire: CertWire; label: string }) {
+type ShareProps = {
+    wire: CertWire | Wire;
+    label: string;
+    title?: string;
+};
+
+export function ShareCertificate({ wire: input, label, title = "4. Share this certificate" }: ShareProps) {
+    const wire = input as unknown as CertWire;
     const origin = useSyncExternalStore(
         () => () => undefined,
         () => window.location.origin,
@@ -45,13 +53,24 @@ export function ShareCertificate({ wire, label }: { wire: CertWire; label: strin
         if (!link) return;
         setBusy(true);
         try {
-            const bytes = await buildCertPdf({ wire, link });
+            const bytes = await buildCertPdf({ wire, link, logo: await loadLogoBytes() });
             saveBlob(bytes, "application/pdf", `silentverify-${label}.pdf`);
         } catch (err) {
             toast.error(toMessage(err));
         } finally {
             setBusy(false);
         }
+    };
+
+    const printCertificate = () => {
+        if (!link || !qr.data) return;
+        const win = window.open("", "_blank");
+        if (!win) {
+            toast.error("Allow pop-ups to print, or use Download PDF");
+            return;
+        }
+        win.document.write(buildPrintHtml({ wire, link, qr: qr.data }));
+        win.document.close();
     };
 
     const downloadJson = () => {
@@ -62,7 +81,7 @@ export function ShareCertificate({ wire, label }: { wire: CertWire; label: strin
     return (
         <Card data-testid="share-certificate">
             <CardHeader>
-                <CardTitle>4. Share this certificate</CardTitle>
+                <CardTitle>{title}</CardTitle>
                 <CardDescription>
                     Scan the QR code on a phone or open the link to verify this entry in any browser. The check needs
                     the issuer fingerprint you trust, not the one inside the link.
@@ -91,6 +110,9 @@ export function ShareCertificate({ wire, label }: { wire: CertWire; label: strin
                     <div className="flex flex-wrap gap-2">
                         <Button variant="outline" onClick={downloadPdf} disabled={!link || busy} data-testid="download-pdf">
                             {busy ? "Building PDF…" : "Download PDF"}
+                        </Button>
+                        <Button variant="outline" onClick={printCertificate} disabled={!link || !qr.data} data-testid="print-certificate">
+                            Print QR + JSON
                         </Button>
                         <Button variant="outline" onClick={downloadJson} data-testid="download-json">
                             Download JSON

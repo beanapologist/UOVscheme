@@ -29,6 +29,8 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/Alert";
 import { useQueryParams } from "@/hooks";
 import { useEffect, useRef, useState } from "react";
+import { ShareCertificate } from "@/components/blocks/passport/ShareCertificate";
+import { certFileLabel } from "@/lib/passport/export";
 import { useApiKeyStore, useWalletStore } from "@/stores";
 import { Drawer, DrawerContent } from "@/components/ui/Drawer";
 import {
@@ -62,6 +64,7 @@ export function TryApi({
 }) {
     const router = useRouter();
     const keyRef = useRef<HTMLInputElement>(null);
+    const shareRef = useRef<HTMLDivElement>(null);
 
     const { apiKey, setApiKey, clearApiKey } = useApiKeyStore();
     const { lastCert, setCert, setLastCert } = useWalletStore();
@@ -91,6 +94,7 @@ export function TryApi({
         const entry = setCert(cert);
         setLastCert(cert);
         toast("Saved to My certs — verify at /verify?id=" + entry.id);
+        setTimeout(() => shareRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
     };
 
     const resolveCert = (cert: string, lastCert: string) => {
@@ -334,6 +338,15 @@ export function TryApi({
                         </div>
                     </div>
                 </Field>
+                {lastCert && (
+                    <div ref={shareRef} data-testid="issued-certificate">
+                        <ShareCertificate
+                            wire={lastCert}
+                            label={certFileLabel(lastCert)}
+                            title="Your certificate: QR, print and download"
+                        />
+                    </div>
+                )}
                 <Tabs
                     className="flex-1 gap-8 **:data-[slot=card-content]:has-data-[slot=field]:flex **:data-[slot=card-content]:has-data-[slot=field]:flex-col **:data-[slot=card-content]:has-data-[slot=field]:gap-4"
                     value={tabs}

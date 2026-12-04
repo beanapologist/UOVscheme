@@ -54,9 +54,12 @@ pinned fingerprint before use. File downloads embed the key and are fully self-c
 | Form | Contents | Verifies offline |
 |---|---|---|
 | Verifier link / QR code | `https://<host>/v#<base64url(compact cert JSON)>` | No key inside. Fetches the key by fingerprint, then checks it hashes to the pinned fingerprint. |
-| PDF | One page, QR code, summary, attached `silentverify-cert.json` | Yes: the attachment carries the public key. |
+| PDF | One page, SilentVerify logo, QR code, summary, attached `silentverify-cert.json` | Yes: the attachment carries the public key. |
 | JSON | Full certificate wire, including `public_key` | Yes. |
 
+* Where the share panel appears: on `/docs` right after a certificate is issued (and when one is loaded from My certs),
+  on `/verify` after a certificate verifies, and under the trail on `/passport`. It shows the QR code and link, and
+  offers Download PDF, Print QR + JSON (a printable page with the QR code, link and full JSON) and Download JSON.
 * The payload sits in the URL fragment, so it is never sent to the server.
 * A compact certificate is the wire without `public_key`. A wallet-signed passport entry produces a link of about 820
   characters, well inside a QR code's capacity at error correction M. Entries with much larger `metadata` can exceed
