@@ -23,7 +23,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       # The package vendors the web client's verifier, which imports its crypto dependencies.
       - name: Install client dependencies
