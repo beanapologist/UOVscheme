@@ -79,7 +79,9 @@ class PublicMap:
     def verify(self, y: List[int], sigma: List[int]) -> bool:
         if len(y) != self.o or len(sigma) != self.n:
             return False
-        if any(not 0 <= x < self.q for x in y) or any(not 0 <= x < self.q for x in sigma):
+        if any(not 0 <= x < self.q for x in y) or any(
+            not 0 <= x < self.q for x in sigma
+        ):
             return False
         return self.eval(sigma) == list(y)
 
@@ -92,7 +94,9 @@ class PublicMap:
             "q": self.q,
             "o": self.o,
             "v": self.v,
-            "polys": [{"quad": p.quad, "lin": p.lin, "const": p.const} for p in self.polys],
+            "polys": [
+                {"quad": p.quad, "lin": p.lin, "const": p.const} for p in self.polys
+            ],
         }
 
     @staticmethod
@@ -138,13 +142,21 @@ class PublicMap:
                     Q[o + i][o + j] = comp.B[i][j] % q
             L = [x % q for x in comp.c] + [x % q for x in comp.d]
             # σ ↦ x = T·σ gives M = Tᵀ Q T and linear part Tᵀ L.
-            QT = [[sum(Q[a][k] * T[k][b] for k in range(n)) % q for b in range(n)] for a in range(n)]
-            M = [[sum(T[k][a] * QT[k][b] for k in range(n)) % q for b in range(n)] for a in range(n)]
+            QT = [
+                [sum(Q[a][k] * T[k][b] for k in range(n)) % q for b in range(n)]
+                for a in range(n)
+            ]
+            M = [
+                [sum(T[k][a] * QT[k][b] for k in range(n)) % q for b in range(n)]
+                for a in range(n)
+            ]
             lin = [sum(L[k] * T[k][j] for k in range(n)) % q for j in range(n)]
             quad = [0] * (n * (n + 1) // 2)
             for i in range(n):
                 for j in range(i, n):
-                    quad[quad_index(n, i, j)] = (M[i][j] + (M[j][i] if j != i else 0)) % q
+                    quad[quad_index(n, i, j)] = (
+                        M[i][j] + (M[j][i] if j != i else 0)
+                    ) % q
             polys.append(PublicPoly(quad, lin, comp.e % q))
         return PublicMap(q, o, v, polys)
 

@@ -11,7 +11,6 @@ from uov import RandomAdapter, keygen
 from uov.certificate import (
     SCHEMA_LEGACY_EIGENVERSE,
     SCHEMA_LEGACY_FIELDCERT,
-    SCHEMA_V1,
     SCHEMA_V2,
     StateCertificateV1,
     b64decode_canonical,

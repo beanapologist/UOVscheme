@@ -68,7 +68,12 @@ class StateCertificateV1:
     @staticmethod
     def from_wire_dict(d: Dict[str, Any]) -> "StateCertificateV1":
         sv = d.get("schema_version")
-        if sv not in (SCHEMA_V2, SCHEMA_V1, SCHEMA_LEGACY_FIELDCERT, SCHEMA_LEGACY_EIGENVERSE):
+        if sv not in (
+            SCHEMA_V2,
+            SCHEMA_V1,
+            SCHEMA_LEGACY_FIELDCERT,
+            SCHEMA_LEGACY_EIGENVERSE,
+        ):
             raise ValueError(f"unsupported schema_version: {sv!r}")
         cert = StateCertificateV1(
             q=int(d["q"]),

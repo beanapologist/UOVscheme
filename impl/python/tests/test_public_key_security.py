@@ -78,7 +78,13 @@ def test_v1_certificate_with_embedded_signing_key_is_rejected():
 def test_v2_label_cannot_smuggle_a_v1_key():
     key, rng = make_key()
     wire = issue_message_certificate(key, b"m", rng).to_wire_dict()
-    wire["public_key"] = {"q": key.q, "o": key.o, "v": key.v, "T": key.T, "central_map": {"comps": []}}
+    wire["public_key"] = {
+        "q": key.q,
+        "o": key.o,
+        "v": key.v,
+        "T": key.T,
+        "central_map": {"comps": []},
+    }
     assert not verify_certificate(StateCertificateV1.from_wire_dict(wire))
 
 
