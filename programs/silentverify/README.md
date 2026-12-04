@@ -1,6 +1,6 @@
 # SilentVerify on Solana — posting options
 
-The Python stack builds a `StateCertificate` JSON blob (`silentverify.state_cert/v1`). On Solana you usually **do not** re-implement UOV verification on-chain at full security level; you anchor the blob (or its hash) and keep verification in the validator client, an off-chain worker, or a future ZK program.
+The Python stack builds a `StateCertificate` JSON blob (`silentverify.state_cert/v2`). On Solana you usually **do not** re-implement UOV verification on-chain at full security level; you anchor the blob (or its hash) and keep verification in the validator client, an off-chain worker, or a future ZK program.
 
 ## Practical patterns
 

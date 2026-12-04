@@ -55,7 +55,7 @@ Cross-ecosystem state is cheap to **emit** but expensive to **trust**: bridges (
 2. **Issue (Alice)** — UOV sign **y** → **σ** (vinegar draw → linear solve → **T⁻¹**).
 3. **Verify (Bob)** — Check **P(σ) = y** with **public** data only.
 
-**Wire format:** `impl/python/uov/certificate.py` — schema **`silentverify.state_cert/v1`**; legacy read: **`fieldcert.state_cert/v1`**, **`eigenverse.state_cert/v1`**.
+**Wire format:** `impl/python/uov/certificate.py` — schema **`silentverify.state_cert/v2`**; legacy read: **`fieldcert.state_cert/v1`**, **`eigenverse.state_cert/v1`**.
 
 ---
 
@@ -112,7 +112,7 @@ Optional Bedrock **only** for non-cryptographic analytics — never as the trust
 ## Repository and build
 
 - **Repo:** [UOVscheme](https://github.com/beanapologist/UOVscheme) — `lake build`, `impl/python` pytest, Foundry tests under `contracts/`.
-- **Certificate schema:** `silentverify.state_cert/v1` — see `uov/certificate.py`.
+- **Certificate schema:** `silentverify.state_cert/v2` — see `uov/certificate.py`.
 
 ---
 
