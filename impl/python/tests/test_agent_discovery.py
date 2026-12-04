@@ -56,11 +56,32 @@ class TestDiscovery:
         assert r.json()["pubkey_fp"] == fp
 
     def test_public_url_override(self, client, monkeypatch):
-        monkeypatch.setenv("SILENTVERIFY_PUBLIC_URL", "https://api.example.test/")
+        monkeypatch.setenv("SILENTVERIFY_API_PUBLIC_URL", "https://api.example.test/")
         doc = client.get("/.well-known/silentverify.json").json()
         assert doc["service"]["base_url"] == "https://api.example.test"
         assert doc["endpoints"]["issue_agent_certificate"]["url"].startswith(
             "https://api.example.test/api/v1/"
+        )
+
+    def test_web_app_url_is_not_used_as_the_api_origin(self, client, monkeypatch):
+        monkeypatch.setenv("SILENTVERIFY_PUBLIC_URL", "http://localhost:3000")
+        monkeypatch.delenv("SILENTVERIFY_API_PUBLIC_URL", raising=False)
+        doc = client.get("/.well-known/silentverify.json").json()
+        assert doc["service"]["base_url"] == "http://testserver"
+
+    def test_forwarded_headers_describe_the_public_origin(self, client, monkeypatch):
+        monkeypatch.delenv("SILENTVERIFY_API_PUBLIC_URL", raising=False)
+        doc = client.get(
+            "/.well-known/silentverify.json",
+            headers={
+                "x-forwarded-proto": "https",
+                "x-forwarded-host": "api.example.test",
+            },
+        ).json()
+        assert doc["service"]["base_url"] == "https://api.example.test"
+        assert (
+            doc["issuer"]["key_url_template"]
+            == "https://api.example.test/api/v1/keys/{pubkey_fp}"
         )
 
     def test_discovered_operation_ids_exist_in_openapi(self, client):
@@ -88,7 +109,7 @@ class TestDiscovery:
         assert "keys_pubkey_fp_get" in ids
 
     def test_llms_txt(self, client, monkeypatch):
-        monkeypatch.setenv("SILENTVERIFY_PUBLIC_URL", "https://api.example.test")
+        monkeypatch.setenv("SILENTVERIFY_API_PUBLIC_URL", "https://api.example.test")
         r = client.get("/llms.txt")
         assert r.status_code == 200
         assert r.headers["content-type"].startswith("text/plain")

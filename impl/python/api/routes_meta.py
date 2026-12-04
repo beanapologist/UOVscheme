@@ -57,8 +57,18 @@ PUBLIC_MAP_FORMAT = "uov-public-map/v1"
 
 
 def _base_url(request: Request) -> str:
-    configured = os.environ.get("SILENTVERIFY_PUBLIC_URL", "").strip()
-    return (configured or str(request.base_url)).rstrip("/")
+    """Public origin of this API.
+
+    ``SILENTVERIFY_PUBLIC_URL`` is the web app's URL (Stripe return links), not this API's, so the
+    override is ``SILENTVERIFY_API_PUBLIC_URL``. Behind a proxy the forwarded headers describe the
+    origin the caller used.
+    """
+    configured = os.environ.get("SILENTVERIFY_API_PUBLIC_URL", "").strip()
+    if configured:
+        return configured.rstrip("/")
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = request.headers.get("x-forwarded-host", request.headers.get("host", request.url.netloc))
+    return f"{scheme}://{host.split(',')[0].strip()}".rstrip("/")
 
 
 def discovery_document(base_url: str) -> Dict[str, Any]:
