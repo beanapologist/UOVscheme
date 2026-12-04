@@ -152,6 +152,15 @@ assert.deepEqual(
     [],
     "no console/page errors"
 );
+step("no wallet installed: supported wallets and install links are shown");
+const bare = await browser.newContext({ viewport });
+const barePage = await bare.newPage();
+await barePage.goto(`${BASE}/passport`, { waitUntil: "networkidle" });
+await barePage.getByTestId("no-wallet").waitFor();
+assert.equal(await barePage.getByTestId("supported-wallets").locator("a").count(), 7);
+assert.match(await barePage.getByTestId("no-wallet").innerText(), /MetaMask/);
+await bare.close();
+
 console.log("\nE2E PASSED");
 const video = page.video();
 await context.close();

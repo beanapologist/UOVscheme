@@ -26,6 +26,16 @@ import { issueAgentCert, verifyCertSignature } from "@/services/passportService"
 import { MAX_ENTRIES_PER_TRAIL, usePassportStore } from "@/stores/usePassportStore";
 import { toMessage } from "@/utils/functions";
 
+const SUPPORTED_WALLETS = [
+    { name: "MetaMask", chain: "EVM", url: "https://metamask.io/download/" },
+    { name: "Rainbow", chain: "EVM", url: "https://rainbow.me/extension" },
+    { name: "Rabby", chain: "EVM", url: "https://rabby.io/" },
+    { name: "Coinbase Wallet", chain: "EVM", url: "https://www.coinbase.com/wallet/downloads" },
+    { name: "Phantom", chain: "Solana", url: "https://phantom.com/download" },
+    { name: "Solflare", chain: "Solana", url: "https://solflare.com/" },
+    { name: "Backpack", chain: "Solana", url: "https://backpack.app/" },
+];
+
 const AGENT_TYPES = ["trading", "governance", "analytics", "automation", "security", "other"];
 const CHECK_LABELS: Record<string, string> = {
     signature: "UOV signature",
@@ -194,7 +204,7 @@ export function Passport() {
             <Card>
                 <CardHeader>
                     <CardTitle>1. Wallet</CardTitle>
-                    <CardDescription>EVM wallets (MetaMask, Rabby, Coinbase…) and Solana wallets (Phantom, Solflare, Backpack).</CardDescription>
+                    <CardDescription>EVM wallets (MetaMask, Rainbow, Rabby, Coinbase…) and Solana wallets (Phantom, Solflare, Backpack).</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3">
                     {wallet ? (
@@ -208,9 +218,22 @@ export function Passport() {
                     ) : wallets === null ? (
                         <p className="text-muted-foreground">Looking for wallets…</p>
                     ) : wallets.length === 0 ? (
-                        <p className="text-muted-foreground" data-testid="no-wallet">
-                            No wallet detected. Install a browser wallet to create a passport, or import an existing trail below to audit it.
-                        </p>
+                        <div className="flex flex-col gap-3" data-testid="no-wallet">
+                            <p className="text-muted-foreground">
+                                No wallet detected in this browser. Install one of the supported wallets below, then reload this page.
+                                On mobile, open this page inside your wallet app&apos;s built-in browser. Or import an existing trail
+                                below to audit it without a wallet.
+                            </p>
+                            <div className="flex flex-wrap gap-2" data-testid="supported-wallets">
+                                {SUPPORTED_WALLETS.map((w) => (
+                                    <a key={w.name} href={w.url} target="_blank" rel="noopener noreferrer">
+                                        <Badge variant="outline">
+                                            {w.name} · {w.chain}
+                                        </Badge>
+                                    </a>
+                                ))}
+                            </div>
+                        </div>
                     ) : (
                         <div className="flex flex-wrap gap-2">
                             {wallets.map((w) => (
