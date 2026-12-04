@@ -49,6 +49,29 @@ A QR code holds under 3 KB, so it cannot carry the public key. It can carry the 
 issuer fingerprint; the verifier fetches the key by fingerprint from any untrusted source and checks it against the
 pinned fingerprint before use. File downloads embed the key and are fully self-contained.
 
+## Portable forms
+
+| Form | Contents | Verifies offline |
+|---|---|---|
+| Verifier link / QR code | `https://<host>/v#<base64url(compact cert JSON)>` | No key inside. Fetches the key by fingerprint, then checks it hashes to the pinned fingerprint. |
+| PDF | One page, QR code, summary, attached `silentverify-cert.json` | Yes: the attachment carries the public key. |
+| JSON | Full certificate wire, including `public_key` | Yes. |
+
+* The payload sits in the URL fragment, so it is never sent to the server.
+* A compact certificate is the wire without `public_key`. A wallet-signed passport entry produces a link of about 820
+  characters, well inside a QR code's capacity at error correction M. Entries with much larger `metadata` can exceed
+  that; the UI then reports that the QR code is too large and the PDF or JSON export still works.
+* Key lookup: `GET /api/v1/keys/{pubkey_fp}` returns `{pubkey_fp, public_key}` for the loaded issuer key, and 404
+  otherwise. The response is untrusted transport. A verifier accepts it only if `sha256(canonical(public_key))`
+  equals the fingerprint it trusts. A hostile or stale server can cause a miss, never a false accept.
+* The trusted fingerprint must come from the verifier's own source: a value the verifier already holds, or the
+  `pin` query parameter. The `/v` page prefills it from `/api/v1/params` for convenience. Compare it with the
+  issuer's published fingerprint before trusting a verdict. Trusting `params` means trusting the server that serves it.
+* The single-certificate check covers the issuer, the key, the UOV signature, the claims binding and expiry. It does
+  not check hash-chain links or wallet proofs; those need the full trail.
+* Key rotation: the endpoint serves only the currently loaded key. Old fingerprints stop resolving until a key archive
+  exists, so certificates from a retired key need their embedded PDF or JSON copy.
+
 ## What is inherently not stateless
 
 * **Issuing** needs the secret key and API-key and quota accounting (issuer state).
