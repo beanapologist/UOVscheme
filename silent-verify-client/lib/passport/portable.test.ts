@@ -206,3 +206,16 @@ test("file label is a safe slug", () => {
     assert.equal(certFileLabel({ metadata: { chain_id: "eip155:1", block_height: "19000000" } }), "eip155-1-19000000");
     assert.equal(certFileLabel({ metadata: {} }), "certificate");
 });
+
+test("PDF embeds the logo when given and still builds without a usable one", async () => {
+    const logo = new Uint8Array(readFileSync(new URL("../../public/img/silentverify-logo.png", import.meta.url)));
+    const images = async (bytes: Uint8Array) => {
+        const doc = await PDFDocument.load(bytes);
+        const resources = doc.getPage(0).node.Resources() as PDFDict;
+        return (resources.lookup(PDFName.of("XObject")) as PDFDict).keys().length;
+    };
+    const link = "https://sv.example/v#x";
+    assert.equal(await images(await buildCertPdf({ wire: genesis, link })), 1);
+    assert.equal(await images(await buildCertPdf({ wire: genesis, link, logo })), 2);
+    assert.equal(await images(await buildCertPdf({ wire: genesis, link, logo: new Uint8Array([1, 2, 3]) })), 1);
+});

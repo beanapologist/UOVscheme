@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
-import { buildCertPdf, buildPrintHtml, qrDataUrl } from "@/lib/passport/export";
+import { buildCertPdf, buildPrintHtml, loadLogoBytes, qrDataUrl } from "@/lib/passport/export";
 import { encodeCompactCert, toCompactCert, verificationLink } from "@/lib/passport/portable";
 import type { CertWire } from "@/lib/passport/trail";
 import type { Wire } from "@/types";
@@ -53,7 +53,7 @@ export function ShareCertificate({ wire: input, label, title = "4. Share this ce
         if (!link) return;
         setBusy(true);
         try {
-            const bytes = await buildCertPdf({ wire, link });
+            const bytes = await buildCertPdf({ wire, link, logo: await loadLogoBytes() });
             saveBlob(bytes, "application/pdf", `silentverify-${label}.pdf`);
         } catch (err) {
             toast.error(toMessage(err));

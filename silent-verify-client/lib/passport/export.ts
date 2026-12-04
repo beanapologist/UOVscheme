@@ -1,5 +1,17 @@
 import QRCode from "qrcode";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import {
+    PDFDocument,
+    StandardFonts,
+    appendBezierCurve,
+    clip,
+    closePath,
+    endPath,
+    moveTo,
+    popGraphicsState,
+    pushGraphicsState,
+    rgb,
+    type PDFImage,
+} from "pdf-lib";
 import type { CertWire } from "./trail";
 
 export async function qrDataUrl(text: string): Promise<string> {
@@ -23,16 +35,53 @@ function chunk(text: string, size: number): string[] {
     return out;
 }
 
+export const LOGO_URL = "/img/silentverify-logo.png";
+
 export type CertPdfInput = {
     wire: CertWire;
     link: string;
+    /** JPEG or PNG bytes. The certificate is still produced without a logo if these cannot be embedded. */
+    logo?: Uint8Array;
 };
+
+export async function loadLogoBytes(url: string = LOGO_URL): Promise<Uint8Array | undefined> {
+    try {
+        const res = await fetch(url);
+        if (!res.ok) return undefined;
+        return new Uint8Array(await res.arrayBuffer());
+    } catch {
+        return undefined;
+    }
+}
+
+async function embedLogo(pdf: PDFDocument, bytes: Uint8Array): Promise<PDFImage | undefined> {
+    try {
+        if (bytes[0] === 0xff && bytes[1] === 0xd8) return await pdf.embedJpg(bytes);
+        if (bytes[0] === 0x89 && bytes[1] === 0x50) return await pdf.embedPng(bytes);
+    } catch {
+        return undefined;
+    }
+    return undefined;
+}
+
+// Cubic Bezier approximation of a circle, used as a clipping path.
+function circlePath(cx: number, cy: number, r: number) {
+    const k = 0.5522847498 * r;
+    return [
+        moveTo(cx + r, cy),
+        appendBezierCurve(cx + r, cy + k, cx + k, cy + r, cx, cy + r),
+        appendBezierCurve(cx - k, cy + r, cx - r, cy + k, cx - r, cy),
+        appendBezierCurve(cx - r, cy - k, cx - k, cy - r, cx, cy - r),
+        appendBezierCurve(cx + k, cy - r, cx + r, cy - k, cx + r, cy),
+        closePath(),
+    ];
+}
 
 /**
  * One-page certificate with a scannable QR code. The full certificate JSON, including the public
  * key, is attached so the PDF can be verified offline without any network access.
  */
-export async function buildCertPdf({ wire, link }: CertPdfInput): Promise<Uint8Array> {
+export async function buildCertPdf({ wire, link, logo }: CertPdfInput): Promise<Uint8Array> {
     const pdf = await PDFDocument.create();
     const page = pdf.addPage([612, 792]);
     const sans = await pdf.embedFont(StandardFonts.Helvetica);
@@ -41,7 +90,23 @@ export async function buildCertPdf({ wire, link }: CertPdfInput): Promise<Uint8A
     const ink = rgb(0.1, 0.1, 0.12);
     const muted = rgb(0.4, 0.4, 0.45);
 
-    page.drawText("SilentVerify certificate", { x: 48, y: 740, size: 22, font: bold, color: ink });
+    let titleX = 48;
+    const logoImage = logo ? await embedLogo(pdf, logo) : undefined;
+    if (logoImage) {
+        // Centre-cropped circle, matching the site header.
+        const radius = 20;
+        const cx = 48 + radius;
+        const cy = 745;
+        const side = 2 * radius;
+        const scale = side / Math.min(logoImage.width, logoImage.height);
+        const w = logoImage.width * scale;
+        const h = logoImage.height * scale;
+        page.pushOperators(pushGraphicsState(), ...circlePath(cx, cy, radius), clip(), endPath());
+        page.drawImage(logoImage, { x: cx - w / 2, y: cy - h / 2, width: w, height: h });
+        page.pushOperators(popGraphicsState());
+        titleX = 48 + side + 12;
+    }
+    page.drawText("SilentVerify certificate", { x: titleX, y: 738, size: 22, font: bold, color: ink });
 
     const qr = await pdf.embedPng(dataUrlBytes(await qrDataUrl(link)));
     const qrSize = 210;
@@ -59,7 +124,7 @@ export async function buildCertPdf({ wire, link }: CertPdfInput): Promise<Uint8A
     for (const [label, value] of rows) {
         page.drawText(label, { x: 48, y, size: 9, font: bold, color: muted });
         y -= 14;
-        for (const line of chunk(value, 62)) {
+        for (const line of chunk(value, 48)) {
             page.drawText(line, { x: 48, y, size: 10, font: mono, color: ink });
             y -= 13;
         }

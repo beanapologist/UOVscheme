@@ -89,6 +89,15 @@ async function checkSharePanel(expectedDid) {
     assert.equal(saved.metadata.agent_did, expectedDid);
     assert.ok(saved.public_key, "downloaded JSON keeps the full certificate with its public key");
 
+    const [pdfDownload] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByTestId("download-pdf").click(),
+    ]);
+    const { PDFDocument, PDFName } = await import("pdf-lib");
+    const pdfDoc = await PDFDocument.load(await readFile(await pdfDownload.path()));
+    const xobjects = pdfDoc.getPage(0).node.Resources().lookup(PDFName.of("XObject"));
+    assert.equal(xobjects.keys().length, 2, "PDF embeds the QR code and the logo");
+
     const [popup] = await Promise.all([
         page.waitForEvent("popup"),
         page.getByTestId("print-certificate").click(),

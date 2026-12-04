@@ -54,7 +54,7 @@ pinned fingerprint before use. File downloads embed the key and are fully self-c
 | Form | Contents | Verifies offline |
 |---|---|---|
 | Verifier link / QR code | `https://<host>/v#<base64url(compact cert JSON)>` | No key inside. Fetches the key by fingerprint, then checks it hashes to the pinned fingerprint. |
-| PDF | One page, QR code, summary, attached `silentverify-cert.json` | Yes: the attachment carries the public key. |
+| PDF | One page, SilentVerify logo, QR code, summary, attached `silentverify-cert.json` | Yes: the attachment carries the public key. |
 | JSON | Full certificate wire, including `public_key` | Yes. |
 
 * Where the share panel appears: on `/docs` right after a certificate is issued (and when one is loaded from My certs),
