@@ -1,0 +1,51 @@
+/* Solana Wallet Adapter Customization */
+.solana-wallet-button {
+  width: 100%;
+}
+
+.wallet-adapter-button {
+  width: 100% !important;
+  background: rgb(37 99 235) !important;
+  color: white !important;
+  border-radius: 0.5rem !important;
+  padding: 0.75rem 1.5rem !important;
+  font-weight: 600 !important;
+  transition: background-color 0.2s !important;
+}
+
+.wallet-adapter-button:hover {
+  background: rgb(29 78 216) !important;
+}
+
+.wallet-adapter-button-trigger {
+  background: rgb(37 99 235) !important;
+}
+
+.wallet-adapter-modal-wrapper {
+  background: rgba(0, 0, 0, 0.8) !important;
+}
+
+.wallet-adapter-modal {
+  background: white !important;
+  border-radius: 1rem !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  .wallet-adapter-modal {
+    background: rgb(31 41 55) !important;
+    color: white !important;
+  }
+  
+  .wallet-adapter-modal-title {
+    color: white !important;
+  }
+  
+  .wallet-adapter-modal-list li button {
+    background: rgb(55 65 81) !important;
+    color: white !important;
+  }
+  
+  .wallet-adapter-modal-list li button:hover {
+    background: rgb(75 85 99) !important;
+  }
+}
