@@ -20,14 +20,6 @@ type ResultCert = {
     pubkey_fp: string;
 };
 
-export async function verifyPublicCert(wire: Wire) {
-    const resp = await api.post("/certs/verify", {
-        body: JSON.stringify({ cert: wire }),
-    });
-    const data = await resp.json();
-    return data;
-}
-
 export async function getStateCert(key: string, body: StateCert) {
     const resp = await api.post("/certs/state/issue", {
         body: JSON.stringify(body),

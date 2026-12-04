@@ -9,8 +9,12 @@ import { LinkButton } from "@/components/ui/LinkButton";
 import { Field, FieldLabel } from "@/components/ui/Field";
 import { Textarea } from "@/components/ui/Textarea";
 import { CertResult, Wire } from "@/types";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { getCertHtmlPublic, verifyPublicCert } from "@/services/certsService";
+import { getCertHtmlPublic } from "@/services/certsService";
+import { API_ORIGIN } from "@/lib/api";
+import { keyServerSource, verifyCertificateLocally } from "@/lib/passport/portable";
+import { useTrustedIssuerFingerprint } from "@/hooks/useTrustedIssuerFingerprint";
 import {
     downloadJSON,
     openHtmlFile,
@@ -24,13 +28,13 @@ import { useQueryParams } from "@/hooks";
 import { FileBraces } from "lucide-react";
 
 type Json = string | null;
-type Data = CertResult | null;
 
 export function Verify() {
     const { certId, run } = useQueryParams({ certId: "id", run: "run" });
 
     const [json, setJson] = useState<Json>(null);
-    const [data, setData] = useState<Data>(null);
+    const [submitted, setSubmitted] = useState<string | null>(null);
+    const issuer = useTrustedIssuerFingerprint();
 
     const { certs, setCert, removeCert } = useWalletStore();
 
@@ -89,15 +93,31 @@ export function Verify() {
         }
     };
 
-    const verifyCert = async (cert: Json) => {
-        try {
-            const wire = decodeCert(cert);
-            const data = await verifyPublicCert(wire);
-            setData({ data, wire });
-        } catch (error) {
-            const err = toMessage(error);
-            toast.error(err);
+    const verification = useQuery({
+        queryKey: ["verify-local", submitted, issuer.value],
+        enabled: submitted !== null && issuer.valid,
+        gcTime: 0,
+        queryFn: async (): Promise<CertResult> => {
+            const wire = decodeCert(submitted);
+            const verdict = await verifyCertificateLocally(wire, {
+                pinnedFingerprint: issuer.value,
+                keySources: [keyServerSource(API_ORIGIN)],
+            });
+            return { wire, data: verdict };
+        },
+    });
+    const data = submitted !== null && issuer.valid ? verification.data ?? null : null;
+
+    const verifyCert = (cert: Json) => {
+        if (!cert?.trim()) {
+            toast.error("Paste or upload a certificate JSON");
+            return;
         }
+        if (!issuer.valid) {
+            toast.error("Enter the 64-character trusted issuer fingerprint first");
+            return;
+        }
+        setSubmitted(cert);
     };
 
     useEffect(() => {
@@ -122,10 +142,24 @@ export function Verify() {
                 <h1>Use your certificate</h1>
                 <p>
                     Paste JSON from an issuer, upload a .json file, or pick a
-                    saved cert. Verification is cryptographic only - no API key
-                    required.
+                    saved cert. Verification runs in your browser against the
+                    issuer fingerprint above; the server is never asked whether
+                    a certificate is valid, and no API key is required.
                 </p>
                 {data && <VerifyCertResult data={data.data} wire={data.wire} />}
+                {verification.isError && submitted !== null && (
+                    <p className="text-error" data-testid="verify-error">{toMessage(verification.error)}</p>
+                )}
+                <Field>
+                    <FieldLabel>Trusted issuer fingerprint (SHA-256)</FieldLabel>
+                    <Input
+                        value={issuer.value}
+                        onChange={(e) => issuer.setValue(e.target.value)}
+                        className="font-mono text-xs"
+                        data-testid="verify-issuer"
+                    />
+                    <span className="text-xs text-muted-foreground">{issuer.source}</span>
+                </Field>
                 <Field>
                     <Textarea
                         value={json ?? ""}

@@ -4,7 +4,8 @@
  *   - the client running (default http://127.0.0.1:3100), e.g. `yarn build && yarn start -p 3100`
  *
  * It issues a live certificate, builds verifier links from it, and checks that /v accepts the
- * genuine link and rejects a tampered one and a wrong pinned issuer.
+ * genuine link and rejects a tampered one and a wrong pinned issuer. It also checks that /verify
+ * accepts a pasted full certificate in the browser without calling the server's verify endpoint.
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -60,6 +61,24 @@ await page.getByTestId("portable-input").fill(good);
 const issuer = page.getByTestId("portable-check-issuer");
 await issuer.waitFor({ timeout: 20000 });
 assert.ok((await issuer.textContent()).startsWith("✗"), "wrong pin must fail the issuer check");
+
+const serverVerifyCalls = [];
+page.on("request", (r) => {
+    if (r.url().includes("/certs/verify")) serverVerifyCalls.push(r.url());
+});
+await page.goto(`${BASE}/verify`, { waitUntil: "networkidle" });
+await page.waitForFunction(() => document.querySelector('[data-testid="verify-issuer"]')?.value.length === 64, null, {
+    timeout: 20000,
+});
+const certBox = page.locator('textarea[placeholder^="Paste the full cert"]');
+await certBox.fill(JSON.stringify(wire));
+await page.getByRole("button", { name: "Verify", exact: true }).click();
+await page.getByRole("heading", { name: "Valid Certificate" }).waitFor({ timeout: 20000 });
+
+await certBox.fill(JSON.stringify({ ...wire, metadata: { ...wire.metadata, agent_did: "did:example:forged" } }));
+await page.getByRole("button", { name: "Verify", exact: true }).click();
+await page.getByRole("heading", { name: "Invalid or tampered" }).waitFor({ timeout: 20000 });
+assert.deepEqual(serverVerifyCalls, [], "/verify must not ask the server whether a certificate is valid");
 
 assert.deepEqual(pageErrors, [], "page raised uncaught errors");
 await browser.close();
