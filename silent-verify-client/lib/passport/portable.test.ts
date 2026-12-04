@@ -13,6 +13,7 @@ import {
     MAX_FRAGMENT_CHARS,
 } from "./portable";
 import { publicKeyFingerprint, type PublicMapWire } from "./uov";
+import { verifyCertificateLocally } from "./portable";
 import { buildCertPdf, qrDataUrl } from "./export";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 
@@ -140,4 +141,50 @@ test("QR code and PDF export produce output for a certificate", async () => {
     const embedded = names.lookup(PDFName.of("EmbeddedFiles")) as PDFDict;
     const list = embedded.lookup(PDFName.of("Names")) as PDFArray;
     assert.equal((list.lookup(0) as PDFString).decodeText(), "silentverify-cert.json");
+});
+
+test("verify page verdict: full certificate with embedded key", async () => {
+    const v = await verifyCertificateLocally(structuredClone(genesis), { pinnedFingerprint: fp, nowUnix: NOW });
+    assert.equal(v.valid, true, v.detail);
+    assert.equal(v.pubkey_fp, fp);
+    assert.equal(v.cert_type, String(genesis.metadata.cert_type ?? "agent"));
+});
+
+test("verify page verdict: wrong pinned issuer, tampered claims, v1 schema and missing key", async () => {
+    const wrongPin = await verifyCertificateLocally(structuredClone(genesis), { pinnedFingerprint: "1".repeat(64), nowUnix: NOW });
+    assert.equal(wrongPin.valid, false);
+
+    const tampered = structuredClone(genesis);
+    tampered.metadata = { ...tampered.metadata, agent_did: "did:example:forged" };
+    const t = await verifyCertificateLocally(tampered, { pinnedFingerprint: fp, nowUnix: NOW });
+    assert.equal(t.valid, false);
+    assert.match(t.detail, /altered after signing/);
+
+    const v1 = structuredClone(genesis);
+    v1.schema_version = "silentverify.state_cert/v1";
+    const old = await verifyCertificateLocally(v1, { pinnedFingerprint: fp, nowUnix: NOW });
+    assert.equal(old.valid, false);
+    assert.match(old.detail, /not accepted/);
+
+    const noKey = structuredClone(genesis);
+    delete noKey.public_key;
+    const missing = await verifyCertificateLocally(noKey, { pinnedFingerprint: fp, nowUnix: NOW });
+    assert.equal(missing.valid, false);
+    assert.match(missing.detail, /no source/);
+});
+
+test("verify page verdict: key from a later source when the embedded key is wrong", async () => {
+    const wrongKey = structuredClone(genesis);
+    (wrongKey.public_key as PublicMapWire).polys[0].const = ((key.polys[0].const + 1) % key.q);
+    const v = await verifyCertificateLocally(wrongKey, {
+        pinnedFingerprint: fp,
+        keySources: [async () => key],
+        nowUnix: NOW,
+    });
+    assert.equal(v.valid, true, v.detail);
+});
+
+test("verify page verdict rejects non-certificates", async () => {
+    await assert.rejects(verifyCertificateLocally({ foo: 1 }, { pinnedFingerprint: fp }));
+    await assert.rejects(verifyCertificateLocally(null, { pinnedFingerprint: fp }));
 });

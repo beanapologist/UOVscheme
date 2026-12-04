@@ -198,3 +198,43 @@ export async function verifyPortableCert(
     };
     return { ok: Object.values(checks).every((c) => c.ok), did, checks };
 }
+
+export type LocalCertVerdict = {
+    valid: boolean;
+    cert_type: string;
+    pubkey_fp: string;
+    detail: string;
+};
+
+/**
+ * Verifies a full certificate wire in the browser, for the verify page. The key comes from the wire
+ * when it is embedded, otherwise from the key sources, and is accepted only if it matches the pinned fingerprint.
+ */
+export async function verifyCertificateLocally(
+    input: unknown,
+    opts: { pinnedFingerprint: string; keySources?: unknown[]; nowUnix?: number }
+): Promise<LocalCertVerdict> {
+    const candidate = input as Partial<CertWire> | null;
+    if (!candidate || typeof candidate.pubkey_fp !== "string" || typeof candidate.metadata !== "object" || candidate.metadata === null)
+        throw new Error("not a certificate: pubkey_fp and metadata are required");
+    const wire = candidate as CertWire;
+    const candidates: unknown[] = [];
+    if (wire.public_key != null) candidates.push(wire.public_key);
+    candidates.push(...(opts.keySources ?? []));
+    const v = await verifyPortableCert(toCompactCert(wire), {
+        pinnedFingerprint: opts.pinnedFingerprint,
+        candidates,
+        nowUnix: opts.nowUnix,
+    });
+    const failures = Object.values(v.checks)
+        .filter((c) => !c.ok)
+        .map((c) => c.detail);
+    return {
+        valid: v.ok,
+        cert_type: String(wire.metadata.cert_type ?? "agent"),
+        pubkey_fp: wire.pubkey_fp,
+        detail: failures.length
+            ? failures.join("; ")
+            : "Issuer, key, signature, claims and expiry checks passed in this browser.",
+    };
+}
