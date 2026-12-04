@@ -9,9 +9,10 @@
         "build": "next build",
         "start": "next start",
         "lint": "eslint",
-        "test:passport": "tsx --test lib/passport/passport.test.ts lib/passport/uov.test.ts",
+        "test:passport": "tsx --test lib/passport/passport.test.ts lib/passport/uov.test.ts lib/passport/portable.test.ts",
         "bot": "tsx scripts/paper-trading-bot.ts",
-        "e2e": "node e2e/passport.e2e.mjs"
+        "e2e": "node e2e/passport.e2e.mjs",
+        "e2e:portable": "node e2e/portable.e2e.mjs"
     },
     "dependencies": {
         "@base-ui/react": "^1.5.0",
@@ -27,6 +28,8 @@
         "mobx": "^6.15.4",
         "next": "16.2.6",
         "next-view-transitions": "^0.3.5",
+        "pdf-lib": "^1.17.1",
+        "qrcode": "^1.5.4",
         "react": "19.2.4",
         "react-dom": "19.2.4",
         "redoc": "^2.5.3",
@@ -42,6 +45,7 @@
     "devDependencies": {
         "@tailwindcss/postcss": "^4",
         "@types/node": "^20",
+        "@types/qrcode": "^1.5.6",
         "@types/react": "^19",
         "@types/react-dom": "^19",
         "@types/swagger-ui-react": "^5",

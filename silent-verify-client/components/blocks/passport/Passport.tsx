@@ -22,6 +22,7 @@ import {
     type TrailVerification,
 } from "@/lib/passport/trail";
 import { detectWallets, type ConnectedWallet, type DetectedWallet } from "@/lib/passport/wallets";
+import { ShareCertificate } from "@/components/blocks/passport/ShareCertificate";
 import { issueAgentCert } from "@/services/passportService";
 import { MAX_ENTRIES_PER_TRAIL, usePassportStore } from "@/stores/usePassportStore";
 import { toMessage } from "@/utils/functions";
@@ -366,6 +367,12 @@ export function Passport() {
                     </CardContent>
                 </Card>
             )}
+
+            {activeTrail && activeDid && activeTrail.entries.length > 0 && (() => {
+                const head = activeTrail.entries[activeTrail.entries.length - 1];
+                const label = `${(activeDid.split(":").pop() ?? "agent").slice(0, 8)}-seq${head.seq}`;
+                return <ShareCertificate wire={head.wire} label={label} />;
+            })()}
         </Container>
     );
 }
