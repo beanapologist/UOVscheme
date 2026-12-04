@@ -1,0 +1,143 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { CertWire } from "./trail";
+import {
+    decodeCompactCert,
+    encodeCompactCert,
+    payloadFromHash,
+    resolvePublicKey,
+    toCompactCert,
+    verificationLink,
+    verifyPortableCert,
+    MAX_FRAGMENT_CHARS,
+} from "./portable";
+import { publicKeyFingerprint, type PublicMapWire } from "./uov";
+import { buildCertPdf, qrDataUrl } from "./export";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
+
+type Fixture = { did: string; entries: { wire: CertWire; digest: string }[] };
+const fixture: Fixture = JSON.parse(
+    readFileSync(new URL("./__fixtures__/agent_chain.json", import.meta.url), "utf8")
+);
+
+const genesis = structuredClone(fixture.entries[0].wire);
+const key = genesis.public_key as PublicMapWire;
+const fp = genesis.pubkey_fp;
+const NOW = 1;
+
+const serverKey = async () => key;
+
+test("compact certificate drops the public key and keeps the fingerprint", () => {
+    const compact = toCompactCert(genesis);
+    assert.equal("public_key" in compact, false);
+    assert.equal(compact.pubkey_fp, fp);
+    assert.deepEqual(compact.sigma, genesis.sigma);
+});
+
+test("payload round-trips through the fragment encoding", () => {
+    const compact = toCompactCert(genesis);
+    const payload = encodeCompactCert(compact);
+    assert.deepEqual(decodeCompactCert(payload), compact);
+    assert.ok(/^[A-Za-z0-9_-]+$/.test(payload));
+    const link = verificationLink("https://sv.example/", compact);
+    assert.equal(link.startsWith("https://sv.example/v#"), true);
+    assert.equal(payloadFromHash(link.slice(link.indexOf("#"))), payload);
+});
+
+test("decoder rejects oversized, non-base64url and malformed payloads", () => {
+    assert.throws(() => decodeCompactCert("A".repeat(MAX_FRAGMENT_CHARS + 1)));
+    assert.throws(() => decodeCompactCert("not base64!"));
+    const noFp = { ...toCompactCert(genesis), pubkey_fp: "xyz" };
+    assert.throws(() => decodeCompactCert(encodeCompactCert(noFp as never)));
+    assert.throws(() => decodeCompactCert(encodeCompactCert({ pubkey_fp: fp } as never)));
+});
+
+test("verifies a key-less certificate against the pinned fingerprint and a key from the server", async () => {
+    const ok = await verifyPortableCert(toCompactCert(genesis), {
+        pinnedFingerprint: fp,
+        candidates: [serverKey],
+        nowUnix: NOW,
+    });
+    assert.equal(ok.ok, true, JSON.stringify(ok.checks));
+    assert.equal(ok.did, fixture.did);
+});
+
+test("a different pinned issuer is rejected before any key is used", async () => {
+    const other = "0".repeat(64);
+    const res = await verifyPortableCert(toCompactCert(genesis), {
+        pinnedFingerprint: other,
+        candidates: [serverKey],
+        nowUnix: NOW,
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.checks.issuer.ok, false);
+    assert.equal(res.checks.signature.ok, false);
+});
+
+test("a hostile key source cannot substitute a key with a different fingerprint", async () => {
+    const forged: PublicMapWire = structuredClone(key);
+    forged.polys[0].const = (forged.polys[0].const + 1) % forged.q;
+    assert.notEqual(publicKeyFingerprint(forged), fp);
+
+    const res = await verifyPortableCert(toCompactCert(genesis), {
+        pinnedFingerprint: fp,
+        candidates: [async () => forged],
+        nowUnix: NOW,
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.checks.key.ok, false);
+});
+
+test("a failing source is skipped in favour of a later valid one", async () => {
+    const resolved = await resolvePublicKey(fp, [
+        async () => {
+            throw new Error("network down");
+        },
+        async () => null,
+        serverKey,
+    ]);
+    assert.equal(resolved.ok, true);
+    if (resolved.ok) assert.equal(resolved.source, 2);
+});
+
+test("tampered signature and tampered claims are both detected", async () => {
+    const badSig = toCompactCert(genesis);
+    badSig.sigma = [...badSig.sigma];
+    badSig.sigma[0] = (badSig.sigma[0] + 1) % key.q;
+    const r1 = await verifyPortableCert(badSig, { pinnedFingerprint: fp, candidates: [serverKey], nowUnix: NOW });
+    assert.equal(r1.checks.signature.ok, false);
+
+    const badClaims = toCompactCert(genesis);
+    badClaims.metadata = { ...badClaims.metadata, agent_did: "did:pkh:eip155:1:0x0000000000000000000000000000000000000002" };
+    const r2 = await verifyPortableCert(badClaims, { pinnedFingerprint: fp, candidates: [serverKey], nowUnix: NOW });
+    assert.equal(r2.checks.claimsBound.ok, false);
+    assert.equal(r2.ok, false);
+});
+
+test("expired certificates fail the expiry check", async () => {
+    const res = await verifyPortableCert(toCompactCert(genesis), {
+        pinnedFingerprint: fp,
+        candidates: [serverKey],
+        nowUnix: Number(genesis.metadata.expires_at_unix) + 1,
+    });
+    assert.equal(res.checks.expiry.ok, false);
+    assert.equal(res.ok, false);
+});
+
+test("QR code and PDF export produce output for a certificate", async () => {
+    const url = await qrDataUrl("https://sv.example/v#" + encodeCompactCert(toCompactCert(genesis)));
+    assert.ok(url.startsWith("data:image/png;base64,"));
+
+    const pdf = await buildCertPdf({ wire: genesis, link: "https://sv.example/v#x" });
+    assert.equal(new TextDecoder().decode(pdf.slice(0, 5)), "%PDF-");
+    assert.ok(pdf.length > 2000);
+
+    const doc = await PDFDocument.load(pdf);
+    assert.equal(doc.getTitle(), "SilentVerify certificate");
+    assert.equal(doc.getPageCount(), 1);
+    const names = doc.catalog.lookup(PDFName.of("Names")) as PDFDict;
+    const embedded = names.lookup(PDFName.of("EmbeddedFiles")) as PDFDict;
+    const list = embedded.lookup(PDFName.of("Names")) as PDFArray;
+    assert.equal((list.lookup(0) as PDFString).decodeText(), "silentverify-cert.json");
+});

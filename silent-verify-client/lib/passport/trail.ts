@@ -170,6 +170,18 @@ export type TrailVerification = {
 const pass = (detail: string): CheckResult => ({ ok: true, detail });
 const fail = (detail: string): CheckResult => ({ ok: false, detail });
 
+/** Recomputes `digest_y` from the claims in `metadata` and compares it with the signed value. */
+export function claimsBoundCheck(w: CertWire): CheckResult {
+    try {
+        const y = agentDigestFromMetadata(w.q, w.o, w.metadata as never);
+        return JSON.stringify(y) === JSON.stringify(w.digest_y)
+            ? pass("metadata matches signed digest")
+            : fail("metadata was altered after signing");
+    } catch (err) {
+        return fail(`cannot recompute digest: ${(err as Error).message}`);
+    }
+}
+
 /**
  * Independent audit of a trail. Every check, including the UOV signature, is recomputed locally:
  * the verdict depends only on the entries and on `expectedIssuerFp` (a fingerprint you trust).
@@ -208,16 +220,7 @@ export async function verifyTrail(
             signature = v.ok ? pass(v.reason) : fail(v.reason);
         }
 
-        let claimsBound: CheckResult;
-        try {
-            const y = agentDigestFromMetadata(w.q, w.o, md as never);
-            claimsBound =
-                JSON.stringify(y) === JSON.stringify(w.digest_y)
-                    ? pass("metadata matches signed digest")
-                    : fail("metadata was altered after signing");
-        } catch (err) {
-            claimsBound = fail(`cannot recompute digest: ${(err as Error).message}`);
-        }
+        const claimsBound = claimsBoundCheck(w);
 
         let chainLink: CheckResult;
         if (md.agent_did !== did) chainLink = fail("different agent DID");

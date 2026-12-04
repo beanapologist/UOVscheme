@@ -1,4 +1,6 @@
-const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8765"}/api/v1`;
+export const API_ORIGIN = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8765";
+
+const BASE_URL = `${API_ORIGIN}/api/v1`;
 
 async function request(
     path: string,
