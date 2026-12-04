@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "./wallet.css";
 @variant dark (false);
 
 @theme {
