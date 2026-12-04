@@ -357,3 +357,35 @@ class TestAgentModule:
         y2 = agent_identity_to_digest(31, 4, a)
         assert y1 == y2
         assert len(y1) == 4
+
+
+class TestPublicKeyByFingerprint:
+    def test_serves_key_matching_fingerprint(self, client):
+        from statecert import StateVerifier
+        from uov.certificate import public_key_wire
+        from api.app_common import load_verifier_instance
+
+        fp = StateVerifier.public_key_fingerprint(load_verifier_instance().key)
+        r = client.get(f"/api/v1/keys/{fp}")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["pubkey_fp"] == fp
+        assert body["public_key"] == public_key_wire(load_verifier_instance().key)
+        assert "T" not in body["public_key"] and "central_map" not in body["public_key"]
+
+    def test_fingerprint_lookup_is_case_insensitive(self, client):
+        from statecert import StateVerifier
+        from api.app_common import load_verifier_instance
+
+        fp = StateVerifier.public_key_fingerprint(load_verifier_instance().key)
+        assert client.get(f"/api/v1/keys/{fp.upper()}").status_code == 200
+
+    def test_unknown_fingerprint_is_404(self, client):
+        assert client.get("/api/v1/keys/" + "00" * 32).status_code == 404
+
+    def test_key_endpoint_needs_no_api_key(self, client):
+        from statecert import StateVerifier
+        from api.app_common import load_verifier_instance
+
+        fp = StateVerifier.public_key_fingerprint(load_verifier_instance().key)
+        assert client.get(f"/api/v1/keys/{fp}").status_code == 200

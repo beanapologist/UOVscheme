@@ -132,6 +132,7 @@ _PUBLIC = {
     "/",
     "/api/v1/health",
     "/api/v1/params",
+    "/api/v1/keys/{pubkey_fp}",
     "/api/v1/chains",
     "/api/v1/chains/evm/hints",
     "/api/v1/billing/status",
