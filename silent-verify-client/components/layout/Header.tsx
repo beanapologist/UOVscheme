@@ -10,6 +10,7 @@ import { useState } from "react";
 
 const links = [
     { name: "Verify", href: "/verify" },
+    { name: "Agent Passport", href: "/passport" },
     { name: "Try API", href: "/docs" },
     { name: "Reference", href: "/redoc" },
     { name: "Swagger", href: "/swagger" },

@@ -8,13 +8,19 @@
         "dev": "concurrently -n SERVER,CLIENT -c green,blue \"yarn server\" \"yarn client\"",
         "build": "next build",
         "start": "next start",
-        "lint": "eslint"
+        "lint": "eslint",
+        "test:passport": "tsx --test lib/passport/passport.test.ts",
+        "bot": "tsx scripts/paper-trading-bot.ts",
+        "e2e": "node e2e/passport.e2e.mjs"
     },
     "dependencies": {
         "@base-ui/react": "^1.5.0",
         "@icons-pack/react-simple-icons": "^13.13.0",
+        "@noble/curves": "^2.4.0",
+        "@noble/hashes": "^2.4.0",
         "@tanstack/react-query": "^5.101.0",
         "@tanstack/react-query-devtools": "^5.101.0",
+        "bs58": "^6.0.0",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "lucide-react": "1.3.0",
@@ -29,6 +35,7 @@
         "styled-components": "^6.4.2",
         "swagger-ui-react": "^5.32.6",
         "tailwind-merge": "^3.6.0",
+        "viem": "^2.58.10",
         "zod": "^4.4.3",
         "zustand": "^5.0.14"
     },
@@ -41,7 +48,9 @@
         "concurrently": "^10.0.0",
         "eslint": "^9",
         "eslint-config-next": "16.2.6",
+        "playwright": "^1.65.2",
         "tailwindcss": "^4",
+        "tsx": "^4.23.15",
         "typescript": "^5"
     }
 }
